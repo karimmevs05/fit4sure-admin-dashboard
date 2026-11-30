@@ -27,10 +27,12 @@ type CartLine = {
   name: string
   category: string
   recipeId: number | null
-  counterProductId: number
+  counterProductId: number | null
   price: number
   qty: number
 }
+
+type Addon = { id: number; name: string; price: number }
 
 const SECTIONS: { key: CatalogItem['section']; label: string }[] = [
   { key: 'hot_case', label: 'Hot Case' },
@@ -71,6 +73,9 @@ export default function PosPage() {
   const [activeDaypart, setActiveDaypart] = useState<'breakfast' | 'lunch'>('lunch')
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [variantModalItem, setVariantModalItem] = useState<CatalogItem | null>(null)
+  const [addons, setAddons] = useState<Addon[]>([])
+  const [addonModalItem, setAddonModalItem] = useState<CatalogItem | null>(null)
+  const [selectedAddonIds, setSelectedAddonIds] = useState<Set<number>>(new Set())
   const [cart, setCart] = useState<CartLine[]>([])
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
@@ -86,6 +91,7 @@ export default function PosPage() {
     try {
       const res = await axios.get(`${apiUrl()}/api/admin/counter-products/catalog/live`, authConfig())
       setItems(res.data.data.items)
+      setAddons(res.data.data.addons || [])
       setActiveDaypart(res.data.data.currentDaypart)
     } catch (err) {
       console.error('Error loading POS catalog:', err)
@@ -97,12 +103,36 @@ export default function PosPage() {
 
   useEffect(() => { load() }, [load])
 
-  function addToCart(name: string, category: string, price: number, recipeId: number | null, counterProductId: number) {
+  function addToCart(name: string, category: string, price: number, recipeId: number | null, counterProductId: number | null) {
     const id = `${name}::${category}`
     setCart((prev) => {
       const existing = prev.find((l) => l.id === id)
       if (existing) return prev.map((l) => (l.id === id ? { ...l, qty: l.qty + 1 } : l))
       return [...prev, { id, name, category, recipeId, counterProductId, price, qty: 1 }]
+    })
+  }
+
+  // Adds the base item plus one cart line per selected add-on -- each
+  // add-on is its own line (own tax, own line item on the receipt), not
+  // folded into the base item's price, matching the printed menu's "+$X"
+  // convention.
+  function confirmAddonSelection() {
+    if (!addonModalItem) return
+    addToCart(addonModalItem.name, addonModalItem.productType || '', addonModalItem.flatPrice || 0, addonModalItem.recipeId, addonModalItem.id)
+    for (const addon of addons) {
+      if (selectedAddonIds.has(addon.id)) {
+        addToCart(addon.name, 'Add-on', addon.price, null, null)
+      }
+    }
+    setAddonModalItem(null)
+    setSelectedAddonIds(new Set())
+  }
+
+  function toggleAddon(id: number) {
+    setSelectedAddonIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
     })
   }
 
@@ -262,6 +292,28 @@ export default function PosPage() {
               <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
                 {visibleHotCase.length === 0 && <p className="text-sm italic text-[#9A7E6F]">No {activeDaypart} items on the Hot Case right now.</p>}
                 {visibleHotCase.map((item) => {
+                  if (item.pricingMode === 'flat') {
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => addons.length > 0 ? setAddonModalItem(item) : addToCart(item.name, item.productType || '', item.flatPrice || 0, item.recipeId, item.id)}
+                        className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left"
+                      >
+                        <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                        <p className="font-bold text-[#2E527F] mt-auto">{money(item.flatPrice || 0)}</p>
+                      </button>
+                    )
+                  }
+                  if (item.pricingMode === 'variant') {
+                    const variants = item.variantPrices || []
+                    return (
+                      <button key={item.id} onClick={() => setVariantModalItem(item)} className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left">
+                        <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                        <p className="text-xs font-semibold text-[#9A7E6F]">{variants.length} sizes</p>
+                        <p className="font-bold text-[#2E527F] mt-auto">from {money(Math.min(...variants.map((v) => v.price)))}</p>
+                      </button>
+                    )
+                  }
                   const isOpen = expandedId === item.id
                   const prices = item.formatPrices || {}
                   return (
@@ -422,6 +474,35 @@ export default function PosPage() {
               ))}
             </div>
             <button onClick={() => setVariantModalItem(null)} className="w-full text-center text-[#9A7E6F] text-sm font-semibold mt-5">Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {addonModalItem && (
+        <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()) }}>
+          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[340px] max-w-[420px] border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
+            <p className="font-extrabold text-xl">{addonModalItem.name}</p>
+            <p className="font-bold text-[#2E527F] mb-5">{money(addonModalItem.flatPrice || 0)}</p>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Make it yours — add-ons</p>
+            <div className="flex flex-col gap-2 max-h-[320px] overflow-y-auto">
+              {addons.map((addon) => {
+                const selected = selectedAddonIds.has(addon.id)
+                return (
+                  <button
+                    key={addon.id}
+                    onClick={() => toggleAddon(addon.id)}
+                    className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
+                  >
+                    <span>{addon.name}</span>
+                    <span>+{money(addon.price)}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <button onClick={confirmAddonSelection} className="w-full rounded-2xl bg-[#CE711B] text-white font-bold text-base py-3 mt-5">
+              Add to order
+            </button>
+            <button onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()) }} className="w-full text-center text-[#9A7E6F] text-sm font-semibold mt-2.5">Cancel</button>
           </div>
         </div>
       )}

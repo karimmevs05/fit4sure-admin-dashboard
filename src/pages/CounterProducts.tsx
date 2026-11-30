@@ -29,6 +29,7 @@ type Recipe = { recipe_id: number; name: string; category: string | null }
 type ProductType = { id: number; name: string; storage: string | null; default_shelf_life_days: number | null }
 
 type Variant = { id?: number; label: string; priceCents: number }
+type Addon = { id: number; name: string; price_cents: number; active: boolean }
 
 type CounterProduct = {
   id: number
@@ -64,6 +65,7 @@ export default function CounterProductsPage() {
   const [items, setItems] = useState<CounterProduct[]>([])
   const [recipes, setRecipes] = useState<Recipe[]>([])
   const [productTypes, setProductTypes] = useState<ProductType[]>([])
+  const [addons, setAddons] = useState<Addon[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showAdd, setShowAdd] = useState<CounterProduct['section'] | null>(null)
@@ -71,14 +73,16 @@ export default function CounterProductsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [productsRes, recipesRes, typesRes] = await Promise.all([
+      const [productsRes, recipesRes, typesRes, addonsRes] = await Promise.all([
         axios.get(`${apiUrl()}/api/admin/counter-products`, authConfig()),
         axios.get(`${apiUrl()}/api/admin/recipes/lightweight`, authConfig()),
         axios.get(`${apiUrl()}/api/admin/counter-products/product-types`, authConfig()),
+        axios.get(`${apiUrl()}/api/admin/counter-products/addons`, authConfig()),
       ])
       setItems(productsRes.data.data)
       setRecipes(recipesRes.data.data)
       setProductTypes(typesRes.data.data)
+      setAddons(addonsRes.data.data)
     } catch (err) {
       console.error('Error loading counter products:', err)
       setError('Failed to load counter products')
@@ -86,6 +90,27 @@ export default function CounterProductsPage() {
       setLoading(false)
     }
   }, [])
+
+  async function toggleAddonActive(addon: Addon) {
+    const prev = addons
+    setAddons(addons.map((a) => (a.id === addon.id ? { ...a, active: !a.active } : a)))
+    try {
+      await axios.put(`${apiUrl()}/api/admin/counter-products/addons/${addon.id}`, { active: !addon.active }, authConfig())
+    } catch (err) {
+      console.error('Error toggling addon:', err)
+      setAddons(prev)
+    }
+  }
+
+  async function createAddon(name: string, priceCents: number) {
+    try {
+      const res = await axios.post(`${apiUrl()}/api/admin/counter-products/addons`, { name, priceCents }, authConfig())
+      setAddons([...addons, res.data.data])
+    } catch (err: any) {
+      console.error('Error creating addon:', err)
+      setError(err.response?.data?.error || 'Failed to create addon')
+    }
+  }
 
   useEffect(() => { load() }, [load])
 
@@ -236,6 +261,80 @@ export default function CounterProductsPage() {
           </div>
         )
       })}
+
+      <AddonManager addons={addons} onToggle={toggleAddonActive} onCreate={createAddon} />
+    </div>
+  )
+}
+
+// "Make it yours" add-ons -- a flat, shared list offered alongside any
+// flat-priced Hot Case item at the POS (see
+// migrations/create_product_addons.sql), not tied to one specific product.
+function AddonManager({
+  addons, onToggle, onCreate,
+}: {
+  addons: Addon[]
+  onToggle: (addon: Addon) => void
+  onCreate: (name: string, priceCents: number) => void
+}) {
+  const [name, setName] = useState('')
+  const [price, setPrice] = useState('')
+
+  function submit() {
+    if (!name.trim() || !price) return
+    onCreate(name.trim(), Math.round(parseFloat(price) * 100))
+    setName('')
+    setPrice('')
+  }
+
+  return (
+    <div>
+      <h2 className="text-lg font-extrabold text-[#4B2B1D] mb-1">Add-Ons</h2>
+      <p className="text-sm text-[#6B4E3D] mb-3 max-w-2xl">
+        Offered at the POS alongside any flat-priced Hot Case item (the made-to-order breakfast plates) — not tied to one specific product.
+      </p>
+      <div className="rounded-2xl border border-[#E4C9A1] overflow-hidden mb-4">
+        {addons.length === 0 ? (
+          <p className="text-sm text-[#9A7E6F] italic p-4">No add-ons yet.</p>
+        ) : addons.map((addon, idx) => (
+          <div key={addon.id} className={`flex items-center gap-4 px-4 py-3 ${idx > 0 ? 'border-t border-[#E4C9A1]' : ''} ${addon.active ? 'bg-white' : 'bg-[#F7F1E6] opacity-60'}`}>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-[#4B2B1D] truncate">{addon.name}</p>
+              <p className="text-xs text-[#9A7E6F]">+${(addon.price_cents / 100).toFixed(2)}</p>
+            </div>
+            <button
+              onClick={() => onToggle(addon)}
+              className={`text-xs font-bold rounded-lg px-3 py-1.5 whitespace-nowrap ${addon.active ? 'bg-[#FFF4F5] text-[#D62F3D]' : 'bg-[#EAF7EE] text-[#2F7A4D]'}`}
+            >
+              {addon.active ? 'Mark unavailable' : 'Mark available'}
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="rounded-2xl border border-[#2E527F] bg-[rgba(251,247,240,0.9)] p-5 flex flex-wrap items-end gap-4">
+        <div className="flex-1 min-w-[200px]">
+          <label className="block text-xs font-bold text-[#6B4E3D] mb-1">Add-on name</label>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Extra bacon"
+            className="w-full border border-[#B9A88F] rounded-lg px-3 py-2 text-sm font-semibold"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-[#6B4E3D] mb-1">Price</label>
+          <input
+            type="number" min="0" step="0.01"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            placeholder="0.00"
+            className="w-28 border border-[#B9A88F] rounded-lg px-3 py-2 text-sm font-semibold"
+          />
+        </div>
+        <button onClick={submit} className="rounded-xl bg-[#2E527F] text-white text-sm font-bold px-4 py-2">
+          Add
+        </button>
+      </div>
     </div>
   )
 }
