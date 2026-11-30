@@ -16,9 +16,10 @@ type CatalogItem = {
   section: 'hot_case' | 'grab_go_hot' | 'grab_go_cold'
   productType: string | null
   daypart: 'breakfast' | 'lunch' | 'all'
-  pricingMode: 'flat' | 'format'
+  pricingMode: 'flat' | 'format' | 'variant'
   flatPrice: number | null
   formatPrices: Record<string, number> | null
+  variantPrices: { label: string; price: number }[] | null
 }
 
 type CartLine = {
@@ -284,16 +285,42 @@ export default function PosPage() {
                   <div key={cat} className="mb-5">
                     <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#9A7E6F] mb-2">{cat}</h3>
                     <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
-                      {catItems.map((item) => (
-                        <button
-                          key={item.id}
-                          onClick={() => addToCart(item.name, item.productType || cat, item.flatPrice || 0, item.recipeId, item.id)}
-                          className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left"
-                        >
-                          <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
-                          <p className="font-bold text-[#2E527F] mt-auto">{money(item.flatPrice || 0)}</p>
-                        </button>
-                      ))}
+                      {catItems.map((item) => {
+                        if (item.pricingMode !== 'variant') {
+                          return (
+                            <button
+                              key={item.id}
+                              onClick={() => addToCart(item.name, item.productType || cat, item.flatPrice || 0, item.recipeId, item.id)}
+                              className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left"
+                            >
+                              <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                              <p className="font-bold text-[#2E527F] mt-auto">{money(item.flatPrice || 0)}</p>
+                            </button>
+                          )
+                        }
+                        const isOpen = expandedId === item.id
+                        const variants = item.variantPrices || []
+                        return (
+                          <div key={item.id} onClick={() => setExpandedId(isOpen ? null : item.id)} className={`bg-white border rounded-2xl p-4 flex flex-col gap-2.5 cursor-pointer ${isOpen ? 'border-[#2E527F] shadow-md' : 'border-[#E4C9A1]'}`}>
+                            <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                            {isOpen ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {variants.map((v) => (
+                                  <button
+                                    key={v.label}
+                                    onClick={(e) => { e.stopPropagation(); addToCart(`${item.name} (${v.label})`, item.productType || cat, v.price, item.recipeId, item.id) }}
+                                    className="border-2 border-[#2E527F] text-[#2E527F] font-bold text-[13px] px-2.5 py-1.5 rounded-full"
+                                  >
+                                    {v.label} · {money(v.price)}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="font-bold text-[#2E527F] mt-auto">from {money(Math.min(...variants.map((v) => v.price)))}</p>
+                            )}
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 )

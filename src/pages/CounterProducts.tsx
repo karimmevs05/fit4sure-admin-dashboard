@@ -28,6 +28,8 @@ import { LabelDataForm } from '../components/LabelDataForm'
 type Recipe = { recipe_id: number; name: string; category: string | null }
 type ProductType = { id: number; name: string; storage: string | null; default_shelf_life_days: number | null }
 
+type Variant = { id?: number; label: string; priceCents: number }
+
 type CounterProduct = {
   id: number
   name: string
@@ -37,8 +39,9 @@ type CounterProduct = {
   portion_size_label: string | null
   recipe_id: number | null
   recipe_name: string | null
-  pricing_mode: 'flat' | 'format'
+  pricing_mode: 'flat' | 'format' | 'variant'
   flat_price_cents: number | null
+  variants: Variant[]
   daypart: 'breakfast' | 'lunch' | 'all'
   active: boolean
   sort_order: number
@@ -110,9 +113,10 @@ export default function CounterProductsPage() {
 
   async function createItem(section: CounterProduct['section'], form: {
     name: string
-    pricingMode: 'flat' | 'format'
+    pricingMode: 'flat' | 'format' | 'variant'
     recipeId: number | null
     flatPriceCents: number | null
+    variants: Variant[]
     daypart: CounterProduct['daypart']
     productTypeId: number | null
     newProductTypeName: string | null
@@ -130,6 +134,7 @@ export default function CounterProductsPage() {
         pricingMode: form.pricingMode,
         recipeId: form.recipeId,
         flatPriceCents: form.flatPriceCents,
+        variants: form.pricingMode === 'variant' ? form.variants : undefined,
         daypart: form.daypart,
         productTypeId,
         portionSizeLabel: form.portionSizeLabel,
@@ -256,7 +261,9 @@ function ItemList({
             <p className="text-xs text-[#9A7E6F]">
               {item.pricing_mode === 'format'
                 ? `Format-priced · linked to ${item.recipe_name || '—'}`
-                : `Flat price · $${((item.flat_price_cents || 0) / 100).toFixed(2)}${item.recipe_name ? ` · linked to ${item.recipe_name}` : ''}`}
+                : item.pricing_mode === 'variant'
+                  ? `${item.variants.map((v) => `${v.label} $${(v.priceCents / 100).toFixed(2)}`).join(' · ')}`
+                  : `Flat price · $${((item.flat_price_cents || 0) / 100).toFixed(2)}${item.recipe_name ? ` · linked to ${item.recipe_name}` : ''}`}
               {item.portion_size_label && ` · ${item.portion_size_label}`}
             </p>
           </div>
@@ -336,9 +343,10 @@ function AddItemForm({
   onCancel: () => void
   onSave: (form: {
     name: string
-    pricingMode: 'flat' | 'format'
+    pricingMode: 'flat' | 'format' | 'variant'
     recipeId: number | null
     flatPriceCents: number | null
+    variants: Variant[]
     daypart: CounterProduct['daypart']
     productTypeId: number | null
     newProductTypeName: string | null
@@ -348,8 +356,9 @@ function AddItemForm({
   const [recipe, setRecipe] = useState<Recipe | null>(null)
   const [name, setName] = useState('')
   const [nameTouched, setNameTouched] = useState(false)
-  const [pricingMode, setPricingMode] = useState<'flat' | 'format'>(section === 'hot_case' ? 'format' : 'flat')
+  const [pricingMode, setPricingMode] = useState<'flat' | 'format' | 'variant'>(section === 'hot_case' ? 'format' : 'flat')
   const [price, setPrice] = useState('')
+  const [variants, setVariants] = useState<{ label: string; price: string }[]>([{ label: '', price: '' }, { label: '', price: '' }])
   const [daypart, setDaypart] = useState<CounterProduct['daypart']>('all')
   const [productTypeId, setProductTypeId] = useState<number | typeof NEW_TYPE_VALUE>(productTypes[0]?.id ?? NEW_TYPE_VALUE)
   const [newTypeName, setNewTypeName] = useState('')
@@ -365,10 +374,22 @@ function AddItemForm({
     if (r && !nameTouched) setName(r.name)
   }
 
+  function updateVariant(i: number, field: 'label' | 'price', value: string) {
+    setVariants((prev) => prev.map((v, idx) => (idx === i ? { ...v, [field]: value } : v)))
+  }
+  function removeVariant(i: number) {
+    setVariants((prev) => prev.filter((_, idx) => idx !== i))
+  }
+
+  const validVariants = variants
+    .filter((v) => v.label.trim() && v.price !== '')
+    .map((v) => ({ label: v.label.trim(), priceCents: Math.round(parseFloat(v.price) * 100) }))
+
   function submit() {
     if (!name.trim()) return
     if (pricingMode === 'format' && !recipe) return
     if (pricingMode === 'flat' && !price) return
+    if (pricingMode === 'variant' && validVariants.length < 2) return
     if (section !== 'hot_case' && isNewType && !newTypeName.trim()) return
     if (section !== 'hot_case' && !isNewType && !productTypeId) return
     onSave({
@@ -376,6 +397,7 @@ function AddItemForm({
       pricingMode,
       recipeId: recipe ? recipe.recipe_id : null,
       flatPriceCents: pricingMode === 'flat' ? Math.round(parseFloat(price) * 100) : null,
+      variants: validVariants,
       daypart,
       productTypeId: section === 'hot_case' ? null : (isNewType ? null : (productTypeId as number)),
       newProductTypeName: section !== 'hot_case' && isNewType ? newTypeName.trim() : null,
@@ -411,11 +433,12 @@ function AddItemForm({
         <label className="block text-xs font-bold text-[#6B4E3D] mb-1">Pricing</label>
         <select
           value={pricingMode}
-          onChange={(e) => setPricingMode(e.target.value as 'flat' | 'format')}
+          onChange={(e) => setPricingMode(e.target.value as 'flat' | 'format' | 'variant')}
           className="border border-[#B9A88F] rounded-lg px-3 py-2 text-sm font-semibold bg-white"
         >
           <option value="flat">Flat price</option>
-          <option value="format">By plate format</option>
+          {section === 'hot_case' && <option value="format">By plate format</option>}
+          {section !== 'hot_case' && <option value="variant">Variants (e.g. Small/Large)</option>}
         </select>
       </div>
 
@@ -429,6 +452,39 @@ function AddItemForm({
             placeholder="0.00"
             className="w-28 border border-[#B9A88F] rounded-lg px-3 py-2 text-sm font-semibold"
           />
+        </div>
+      )}
+      {pricingMode === 'variant' && (
+        <div className="w-full">
+          <label className="block text-xs font-bold text-[#6B4E3D] mb-1">Variants</label>
+          <div className="space-y-1.5">
+            {variants.map((v, i) => (
+              <div key={i} className="flex items-center gap-1.5">
+                <input
+                  value={v.label}
+                  onChange={(e) => updateVariant(i, 'label', e.target.value)}
+                  placeholder="e.g. Small"
+                  className="w-32 border border-[#B9A88F] rounded-lg px-3 py-1.5 text-sm font-semibold"
+                />
+                <input
+                  type="number" min="0" step="0.01"
+                  value={v.price}
+                  onChange={(e) => updateVariant(i, 'price', e.target.value)}
+                  placeholder="0.00"
+                  className="w-24 border border-[#B9A88F] rounded-lg px-3 py-1.5 text-sm font-semibold"
+                />
+                {variants.length > 2 && (
+                  <button onClick={() => removeVariant(i)} className="text-[#9A7E6F]"><X className="h-4 w-4" /></button>
+                )}
+              </div>
+            ))}
+          </div>
+          <button
+            onClick={() => setVariants((prev) => [...prev, { label: '', price: '' }])}
+            className="mt-1.5 text-xs font-bold text-[#2E527F] flex items-center gap-1"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add variant
+          </button>
         </div>
       )}
       {pricingMode === 'format' && !recipe && (
