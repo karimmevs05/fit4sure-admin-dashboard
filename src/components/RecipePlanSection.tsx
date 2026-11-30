@@ -473,7 +473,14 @@ export default function RecipePlanSection({
                                 value={servings}
                                 onChange={(e) => {
                                   const newServings = parseFloat(e.target.value) || 0
-                                  onUpdateVolume(block, r, (newServings * servingG) / 453.592)
+                                  // Rounded to the hundredth lb -- the raw
+                                  // division produces a long irrational-looking
+                                  // decimal (e.g. 5.9524859344962) that the
+                                  // backend's numeric(10,2) column would just
+                                  // truncate anyway, so round here instead of
+                                  // sending false precision over the wire.
+                                  const lb = Math.round(((newServings * servingG) / 453.592) * 100) / 100
+                                  onUpdateVolume(block, r, lb)
                                 }}
                                 placeholder="servings"
                                 title="Servings to cook -- lb is calculated automatically from the Regular serving size"

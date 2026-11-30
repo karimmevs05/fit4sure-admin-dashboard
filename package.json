@@ -15,6 +15,7 @@
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.1",
     "@radix-ui/react-dropdown-menu": "^2.0.6",
+    "@stripe/terminal-js": "^0.26.0",
     "axios": "^1.6.0",
     "classnames": "^2.3.2",
     "date-fns": "^2.30.0",

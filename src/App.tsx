@@ -5,6 +5,8 @@ import Fit4SureRecipesPage from './pages/Recipes.tsx'
 import InventoryPage from './pages/Inventory.tsx'
 import OrdersPage from './pages/Orders.tsx'
 import MenuPlannerPage from './pages/MenuPlanner.tsx'
+import CounterProductsPage from './pages/CounterProducts.tsx'
+import ProductsPage from './pages/Products.tsx'
 import TaskDashboardPage from './pages/TaskDashboard.tsx'
 import OperationsHubPage from './pages/OperationsHub.tsx'
 import ProductionSOPPage from './pages/ProductionSOP.tsx'
@@ -15,6 +17,7 @@ import ReportsPage from './pages/Reports.tsx'
 import SettingsPage from './pages/Settings.tsx'
 import TestPage from './pages/Test.tsx'
 import MobileTeamPage from './pages/MobileTeam.tsx'
+import PosPage from './pages/Pos.tsx'
 import { Navigation } from './components/Navigation'
 import { KitchenConverter } from './components/KitchenConverter'
 
@@ -28,10 +31,11 @@ function App() {
   const isLoginPage = location.pathname === '/login'
   const isSOPPage = location.pathname.startsWith('/operational-optimization/sop/')
   const isMobilePage = location.pathname === '/mobile'
+  const isPosPage = location.pathname === '/pos'
   const [converterCollapsed, setConverterCollapsed] = React.useState(
     () => localStorage.getItem('kitchenConverterCollapsed') === 'true'
   )
-  const showChrome = token && !isLoginPage && !isSOPPage && !isMobilePage
+  const showChrome = token && !isLoginPage && !isSOPPage && !isMobilePage && !isPosPage
   const contentMarginLeft = showChrome ? 256 + (converterCollapsed ? 0 : 288) : 0
 
   return (
@@ -42,6 +46,7 @@ function App() {
         <Routes>
           <Route path="/test" element={<TestPage />} />
           <Route path="/mobile" element={<MobileTeamPage />} />
+          <Route path="/pos" element={token ? <PosPage /> : <Navigate to="/login" />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={token ? <Navigate to="/dashboard" /> : <Navigate to="/login" />} />
           <Route path="/operational-optimization" element={token ? <OperationsHubPage /> : <Navigate to="/login" />} />
@@ -53,6 +58,8 @@ function App() {
           <Route path="/customers" element={token ? <CustomersPage /> : <Navigate to="/login" />} />
           <Route path="/customers-proposal" element={<Navigate to="/customers" replace />} />
           <Route path="/menu-planner" element={token ? <MenuPlannerPage /> : <Navigate to="/login" />} />
+          <Route path="/counter-products" element={token ? <CounterProductsPage /> : <Navigate to="/login" />} />
+          <Route path="/products" element={token ? <ProductsPage /> : <Navigate to="/login" />} />
           <Route path="/recipes" element={token ? <Fit4SureRecipesPage /> : <Navigate to="/login" />} />
           <Route path="/inventory" element={token ? <InventoryPage /> : <Navigate to="/login" />} />
           <Route path="/financials" element={token ? <FinancialsPage /> : <Navigate to="/login" />} />

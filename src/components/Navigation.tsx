@@ -12,7 +12,9 @@ import {
   FileText,
   Settings,
   LogOut,
-  Megaphone
+  Megaphone,
+  Store,
+  Package2
 } from 'lucide-react'
 
 export function Navigation() {
@@ -24,6 +26,8 @@ export function Navigation() {
     { path: '/orders', label: 'Meal Prep', icon: ChefHat },
     { path: '/customers', label: 'Customers', icon: Users },
     { path: '/menu-planner', label: 'Menu Planner', icon: Calendar },
+    { path: '/counter-products', label: 'Counter Products', icon: Store },
+    { path: '/products', label: 'Products', icon: Package2 },
     { path: '/recipes', label: 'Recipes', icon: UtensilsCrossed },
     { path: '/inventory', label: 'Inventory', icon: Package },
     { path: '/financials', label: 'Financials', icon: DollarSign },

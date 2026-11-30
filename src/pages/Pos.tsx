@@ -1,0 +1,381 @@
+import { useState, useEffect, useCallback, useRef } from 'react'
+import axios from 'axios'
+import { loadStripeTerminal, type Terminal, type Reader } from '@stripe/terminal-js'
+
+// Real counter POS: pulls the live Counter Products catalog, builds a cart,
+// and charges a real Stripe Terminal reader. No fake success animation --
+// if no reader is paired yet (expected until the S700 is registered via
+// adminTerminal.js's /locations + /readers setup routes), this surfaces
+// that honestly instead of pretending the sale went through.
+
+type CatalogItem = {
+  id: number
+  name: string
+  recipeName: string | null
+  recipeId: number | null
+  section: 'hot_case' | 'grab_go_hot' | 'grab_go_cold'
+  productType: string | null
+  daypart: 'breakfast' | 'lunch' | 'all'
+  pricingMode: 'flat' | 'format'
+  flatPrice: number | null
+  formatPrices: Record<string, number> | null
+}
+
+type CartLine = {
+  id: string // itemId::category, mirrors the mockup's dedup key
+  name: string
+  category: string
+  recipeId: number | null
+  counterProductId: number
+  price: number
+  qty: number
+}
+
+const SECTIONS: { key: CatalogItem['section']; label: string }[] = [
+  { key: 'hot_case', label: 'Hot Case' },
+  { key: 'grab_go_hot', label: 'Grab & Go — Hot' },
+  { key: 'grab_go_cold', label: 'Grab & Go — Cold' },
+]
+
+function apiUrl() {
+  return import.meta.env.VITE_API_BASE_URL
+}
+function authConfig() {
+  return { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
+}
+function money(n: number) {
+  return `$${n.toFixed(2)}`
+}
+
+// Florida sales tax (7%, state + local surtax), applied to every item --
+// must mirror src/services/posTax.js exactly (round each line, then sum)
+// so what's shown here always matches what the backend actually charges
+// and records.
+const SALES_TAX_RATE = 0.07
+function lineSubtotalCents(price: number, qty: number) {
+  return Math.round(price * 100) * qty
+}
+function lineTaxCents(price: number, qty: number) {
+  return Math.round(lineSubtotalCents(price, qty) * SALES_TAX_RATE)
+}
+
+type ChargeState = 'idle' | 'pairing' | 'collecting' | 'processing' | 'approved' | 'error'
+type PaymentMethod = 'card' | 'cash'
+
+export default function PosPage() {
+  const [items, setItems] = useState<CatalogItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [activeSection, setActiveSection] = useState<CatalogItem['section']>('hot_case')
+  const [activeDaypart, setActiveDaypart] = useState<'breakfast' | 'lunch'>('lunch')
+  const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [cart, setCart] = useState<CartLine[]>([])
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card')
+  const [chargeState, setChargeState] = useState<ChargeState>('idle')
+  const [chargeMessage, setChargeMessage] = useState('')
+
+  const terminalRef = useRef<Terminal | null>(null)
+  const readerRef = useRef<Reader | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const res = await axios.get(`${apiUrl()}/api/admin/counter-products/catalog/live`, authConfig())
+      setItems(res.data.data.items)
+      setActiveDaypart(res.data.data.currentDaypart)
+    } catch (err) {
+      console.error('Error loading POS catalog:', err)
+      setLoadError('Failed to load the counter catalog')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  function addToCart(name: string, category: string, price: number, recipeId: number | null, counterProductId: number) {
+    const id = `${name}::${category}`
+    setCart((prev) => {
+      const existing = prev.find((l) => l.id === id)
+      if (existing) return prev.map((l) => (l.id === id ? { ...l, qty: l.qty + 1 } : l))
+      return [...prev, { id, name, category, recipeId, counterProductId, price, qty: 1 }]
+    })
+  }
+
+  function changeQty(id: string, delta: number) {
+    setCart((prev) => {
+      const next = prev.map((l) => (l.id === id ? { ...l, qty: l.qty + delta } : l))
+      return next.filter((l) => l.qty > 0)
+    })
+  }
+
+  const subtotalCents = cart.reduce((sum, l) => sum + lineSubtotalCents(l.price, l.qty), 0)
+  const taxCents = cart.reduce((sum, l) => sum + lineTaxCents(l.price, l.qty), 0)
+  const totalCents = subtotalCents + taxCents
+  const total = totalCents / 100
+
+  // Pairs with the first available reader on first use, then reuses the
+  // same Terminal instance/reader for later charges in this session.
+  async function ensureReaderConnected(): Promise<Reader> {
+    if (readerRef.current) return readerRef.current
+
+    if (!terminalRef.current) {
+      const StripeTerminal = await loadStripeTerminal()
+      terminalRef.current = StripeTerminal.create({
+        onFetchConnectionToken: async () => {
+          const res = await axios.post(`${apiUrl()}/api/admin/terminal/connection-token`, {}, authConfig())
+          return res.data.data.secret
+        },
+        onUnexpectedReaderDisconnect: () => { readerRef.current = null },
+      })
+    }
+
+    const discovery = await terminalRef.current!.discoverReaders({ simulated: false })
+    if ('error' in discovery) throw new Error(discovery.error.message)
+    if (discovery.discoveredReaders.length === 0) {
+      throw new Error('No reader is paired yet. Register your S700 in Terminal Setup first.')
+    }
+
+    const connection = await terminalRef.current!.connectReader(discovery.discoveredReaders[0])
+    if ('error' in connection) throw new Error(connection.error.message)
+    readerRef.current = connection.reader
+    return connection.reader
+  }
+
+  async function charge() {
+    if (cart.length === 0) return
+    const items = cart.map((l) => ({ mealName: l.name, category: l.category, quantity: l.qty, price: l.price, recipeId: l.recipeId, counterProductId: l.counterProductId }))
+
+    if (paymentMethod === 'cash') {
+      setChargeState('processing')
+      setChargeMessage('Recording cash sale…')
+      try {
+        await axios.post(`${apiUrl()}/api/admin/terminal/cash-sale`, { items }, authConfig())
+        setChargeState('approved')
+        setChargeMessage(`${money(total)} cash received`)
+        setTimeout(() => {
+          setCart([])
+          setChargeState('idle')
+        }, 2500)
+      } catch (err: any) {
+        console.error('Error recording cash sale:', err)
+        setChargeState('error')
+        setChargeMessage(err.response?.data?.error || 'Failed to record cash sale')
+      }
+      return
+    }
+
+    setChargeState('pairing')
+    setChargeMessage('Connecting to reader…')
+    try {
+      await ensureReaderConnected()
+
+      const chargeRes = await axios.post(`${apiUrl()}/api/admin/terminal/charge`, { items }, authConfig())
+      const { clientSecret } = chargeRes.data.data
+
+      setChargeState('collecting')
+      setChargeMessage('Insert, tap, or swipe on the reader')
+      const collectResult = await terminalRef.current!.collectPaymentMethod(clientSecret)
+      if ('error' in collectResult) throw new Error(collectResult.error.message)
+
+      setChargeState('processing')
+      setChargeMessage('Processing…')
+      const processResult = await terminalRef.current!.processPayment(collectResult.paymentIntent)
+      if ('error' in processResult) throw new Error(processResult.error.message)
+
+      setChargeState('approved')
+      setChargeMessage(`${money(total)} approved`)
+      setTimeout(() => {
+        setCart([])
+        setChargeState('idle')
+      }, 2500)
+    } catch (err: any) {
+      console.error('Error charging reader:', err)
+      setChargeState('error')
+      setChargeMessage(err.message || 'Charge failed')
+    }
+  }
+
+  if (loading) {
+    return <div className="p-8"><p className="text-lg font-extrabold text-[#4B2B1D]">Loading counter…</p></div>
+  }
+  if (loadError) {
+    return <div className="p-8"><p className="text-lg font-extrabold text-[#D62F3D]">{loadError}</p></div>
+  }
+
+  const sectionItems = items.filter((i) => i.section === activeSection)
+  const visibleHotCase = sectionItems.filter((i) => i.daypart === 'all' || i.daypart === activeDaypart)
+
+  return (
+    <div className="h-screen flex flex-col bg-[#FBF7F0] text-[#4B2B1D]">
+      <div className="flex items-center justify-between px-6 py-2 flex-shrink-0 border-b" style={{ background: 'rgba(233, 223, 208, 0.9)', borderColor: '#2E527F' }}>
+        <img src="/preview/new-logo.png" alt="Fit For Sure" className="h-12 w-auto" />
+        <span className={`text-xs font-bold px-3 py-1.5 rounded-full ${chargeState === 'idle' ? 'text-[#6B4E3D] bg-[#F7F1E6]' : 'text-white bg-[#2E527F]'}`}>
+          {chargeState === 'idle'
+            ? paymentMethod === 'card' ? 'Reader: tap Charge to pair' : 'Cash sale selected'
+            : chargeMessage}
+        </span>
+      </div>
+
+      <div className="flex flex-1 min-h-0">
+        <div className="flex-1 flex flex-col bg-[#FFF8EF] text-[#4B2B1D] min-w-0">
+          <div className="flex items-center justify-between px-5 pt-4 gap-3">
+            <div className="flex gap-2 overflow-x-auto">
+              {SECTIONS.map((s) => (
+                <button
+                  key={s.key}
+                  onClick={() => { setActiveSection(s.key); setExpandedId(null) }}
+                  className={`font-bold text-sm px-4 py-2.5 rounded-t-xl whitespace-nowrap ${activeSection === s.key ? 'bg-[#2E527F] text-white' : 'bg-[#F7F1E6] text-[#6B4E3D] opacity-70'}`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            {activeSection === 'hot_case' && (
+              <div className="flex gap-1.5 flex-shrink-0">
+                {(['breakfast', 'lunch'] as const).map((dp) => (
+                  <button
+                    key={dp}
+                    onClick={() => setActiveDaypart(dp)}
+                    className={`text-xs font-bold px-3.5 py-1.5 rounded-full border-2 border-[#2E527F] ${activeDaypart === dp ? 'bg-[#2E527F] text-white' : 'text-[#2E527F]'}`}
+                  >
+                    {dp === 'breakfast' ? 'Breakfast' : 'Lunch'}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-5">
+            {activeSection === 'hot_case' ? (
+              <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
+                {visibleHotCase.length === 0 && <p className="text-sm italic text-[#9A7E6F]">No {activeDaypart} items on the Hot Case right now.</p>}
+                {visibleHotCase.map((item) => {
+                  const isOpen = expandedId === item.id
+                  const prices = item.formatPrices || {}
+                  return (
+                    <div key={item.id} onClick={() => setExpandedId(isOpen ? null : item.id)} className={`bg-white border rounded-2xl p-4 flex flex-col gap-2.5 cursor-pointer ${isOpen ? 'border-[#2E527F] shadow-md' : 'border-[#E4C9A1]'}`}>
+                      <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                      {isOpen ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {Object.entries(prices).map(([cat, price]) => (
+                            <button
+                              key={cat}
+                              onClick={(e) => { e.stopPropagation(); addToCart(item.name, cat, price, item.recipeId, item.id) }}
+                              className="border-2 border-[#2E527F] text-[#2E527F] font-bold text-[13px] px-2.5 py-1.5 rounded-full"
+                            >
+                              {cat} · {money(price)}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <>
+                          <p className="text-xs font-semibold text-[#9A7E6F]">{Object.keys(prices).length} formats</p>
+                          <p className="font-bold text-[#2E527F] mt-auto">from {money(Math.min(...Object.values(prices)))}</p>
+                        </>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              Array.from(new Set(sectionItems.map((i) => i.productType).filter((c): c is string => !!c))).sort().map((cat) => {
+                const catItems = sectionItems.filter((i) => i.productType === cat)
+                return (
+                  <div key={cat} className="mb-5">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#9A7E6F] mb-2">{cat}</h3>
+                    <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
+                      {catItems.map((item) => (
+                        <button
+                          key={item.id}
+                          onClick={() => addToCart(item.name, item.productType || cat, item.flatPrice || 0, item.recipeId, item.id)}
+                          className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left"
+                        >
+                          <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                          <p className="font-bold text-[#2E527F] mt-auto">{money(item.flatPrice || 0)}</p>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </div>
+
+        <div className="w-[360px] flex-shrink-0 flex flex-col border-l" style={{ background: 'rgba(233, 223, 208, 0.9)', borderColor: '#2E527F' }}>
+          <div className="px-5 pt-4 pb-3.5 border-b border-[#B9A88F]">
+            <p className="font-extrabold text-[#4B2B1D]">Current sale</p>
+          </div>
+          <div className="flex-1 overflow-y-auto px-3.5 py-2">
+            {cart.length === 0 ? (
+              <p className="text-center text-[#9A7E6F] text-sm font-semibold py-10 px-2.5">Tap items from the menu<br />to start this sale</p>
+            ) : cart.map((l) => (
+              <div key={l.id} className="flex items-center gap-2.5 py-3 px-1.5 border-b border-[#B9A88F]">
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-sm truncate text-[#4B2B1D]">{l.name}</p>
+                  <p className="text-xs text-[#9A7E6F] mt-0.5">{l.category}</p>
+                </div>
+                <div className="flex items-center gap-0.5 flex-shrink-0">
+                  <button onClick={() => changeQty(l.id, -1)} className="w-7 h-7 rounded-lg bg-white border border-[#B9A88F] font-bold text-[#4B2B1D]">–</button>
+                  <span className="w-5 text-center font-bold tabular-nums text-[#4B2B1D]">{l.qty}</span>
+                  <button onClick={() => changeQty(l.id, 1)} className="w-7 h-7 rounded-lg bg-white border border-[#B9A88F] font-bold text-[#4B2B1D]">+</button>
+                </div>
+                <p className="w-14 text-right font-bold tabular-nums text-sm text-[#4B2B1D]">{money(l.price * l.qty)}</p>
+              </div>
+            ))}
+          </div>
+          <div className="px-5 pt-4 pb-5 border-t border-[#B9A88F]">
+            <div className="flex justify-between text-sm font-semibold text-[#6B4E3D] mb-1">
+              <span>Subtotal</span>
+              <span className="tabular-nums">{money(subtotalCents / 100)}</span>
+            </div>
+            <div className="flex justify-between text-sm font-semibold text-[#6B4E3D] mb-3">
+              <span>Tax (7%)</span>
+              <span className="tabular-nums">{money(taxCents / 100)}</span>
+            </div>
+            <div className="flex justify-between items-baseline mb-3.5">
+              <span className="text-[#6B4E3D] font-bold text-sm">TOTAL</span>
+              <span className="font-black text-3xl tabular-nums text-[#4B2B1D]">{money(total)}</span>
+            </div>
+            <div className="flex gap-1.5 mb-3">
+              {(['card', 'cash'] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setPaymentMethod(m)}
+                  disabled={chargeState !== 'idle' && chargeState !== 'error'}
+                  className={`flex-1 rounded-xl py-2 text-sm font-bold border-2 disabled:opacity-60 ${paymentMethod === m ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#6B4E3D]'}`}
+                >
+                  {m === 'card' ? 'Card' : 'Cash'}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={charge}
+              disabled={cart.length === 0 || (chargeState !== 'idle' && chargeState !== 'error')}
+              className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] disabled:text-[#F7F1E6] text-white font-bold text-lg py-4"
+            >
+              {cart.length === 0 ? 'Add items to charge' : paymentMethod === 'cash' ? `Record ${money(total)} cash` : `Charge ${money(total)}`}
+            </button>
+            {chargeState === 'error' && <p className="text-[#D62F3D] text-xs font-semibold mt-2.5">{chargeMessage}</p>}
+            <button onClick={() => setCart([])} className="w-full text-[#9A7E6F] text-xs font-semibold mt-2">Clear sale</button>
+          </div>
+        </div>
+      </div>
+
+      {chargeState !== 'idle' && chargeState !== 'error' && (
+        <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center">
+          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl px-12 py-11 text-center min-w-[320px] border border-[#E4C9A1]">
+            {chargeState === 'approved' ? (
+              <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-[#2F7A4D] flex items-center justify-center">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </div>
+            ) : (
+              <div className="w-11 h-11 mx-auto mb-4 rounded-full border-[5px] border-[#E4C9A1] border-t-[#2E527F] animate-spin" />
+            )}
+            <p className="font-bold text-lg">{chargeMessage}</p>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
