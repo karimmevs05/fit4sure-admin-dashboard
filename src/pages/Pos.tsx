@@ -28,6 +28,7 @@ type CartLine = {
   category: string
   recipeId: number | null
   counterProductId: number | null
+  addonId: number | null
   price: number
   qty: number
 }
@@ -103,25 +104,25 @@ export default function PosPage() {
 
   useEffect(() => { load() }, [load])
 
-  function addToCart(name: string, category: string, price: number, recipeId: number | null, counterProductId: number | null) {
+  function addToCart(name: string, category: string, price: number, recipeId: number | null, counterProductId: number | null, addonId: number | null = null) {
     const id = `${name}::${category}`
     setCart((prev) => {
       const existing = prev.find((l) => l.id === id)
       if (existing) return prev.map((l) => (l.id === id ? { ...l, qty: l.qty + 1 } : l))
-      return [...prev, { id, name, category, recipeId, counterProductId, price, qty: 1 }]
+      return [...prev, { id, name, category, recipeId, counterProductId, addonId, price, qty: 1 }]
     })
   }
 
   // Adds the base item plus one cart line per selected add-on -- each
-  // add-on is its own line (own tax, own line item on the receipt), not
-  // folded into the base item's price, matching the printed menu's "+$X"
-  // convention.
+  // add-on is its own line (own tax, own real product_addon_id so its
+  // revenue is traceable, own line item on the receipt), not folded into
+  // the base item's price, matching the printed menu's "+$X" convention.
   function confirmAddonSelection() {
     if (!addonModalItem) return
     addToCart(addonModalItem.name, addonModalItem.productType || '', addonModalItem.flatPrice || 0, addonModalItem.recipeId, addonModalItem.id)
     for (const addon of addons) {
       if (selectedAddonIds.has(addon.id)) {
-        addToCart(addon.name, 'Add-on', addon.price, null, null)
+        addToCart(addon.name, 'Add-on', addon.price, null, null, addon.id)
       }
     }
     setAddonModalItem(null)
@@ -178,7 +179,7 @@ export default function PosPage() {
 
   async function charge() {
     if (cart.length === 0) return
-    const items = cart.map((l) => ({ mealName: l.name, category: l.category, quantity: l.qty, price: l.price, recipeId: l.recipeId, counterProductId: l.counterProductId }))
+    const items = cart.map((l) => ({ mealName: l.name, category: l.category, quantity: l.qty, price: l.price, recipeId: l.recipeId, counterProductId: l.counterProductId, addonId: l.addonId }))
     const customerInfo = { customerName: customerName.trim() || undefined, customerPhone: customerPhone.trim() || undefined }
 
     if (paymentMethod === 'cash') {

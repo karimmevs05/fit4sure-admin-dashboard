@@ -30,9 +30,10 @@ type Recipe = {
 type ProductComponent = { recipeId: number; recipeName: string; grams: number }
 
 type Product = {
-  type: 'dish' | 'grab_go'
+  type: 'dish' | 'grab_go' | 'addon'
   productId?: number
   counterProductId?: number
+  addonId?: number
   name: string
   category?: string
   section?: string
@@ -63,6 +64,7 @@ function money(cents: number | null) {
 export default function ProductsPage() {
   const [dishProducts, setDishProducts] = useState<Product[]>([])
   const [grabGoProducts, setGrabGoProducts] = useState<Product[]>([])
+  const [addonProducts, setAddonProducts] = useState<Product[]>([])
   const [recipes, setRecipes] = useState<Recipe[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -77,6 +79,7 @@ export default function ProductsPage() {
       ])
       setDishProducts(productsRes.data.data.dishProducts)
       setGrabGoProducts(productsRes.data.data.grabGoProducts)
+      setAddonProducts(productsRes.data.data.addonProducts || [])
       const rows: Recipe[] = recipesRes.data.data || recipesRes.data || []
       setRecipes(rows.filter((r: any) => r.category !== 'prepared_meal'))
     } catch (err) {
@@ -194,12 +197,24 @@ export default function ProductsPage() {
         )}
       </section>
 
-      <section>
+      <section className="mb-10">
         <h2 className="text-lg font-extrabold text-[#4B2B1D] mb-3">Grab &amp; Go — Flat-Priced Items</h2>
         {grabGoProducts.length === 0 ? (
           <p className="text-sm text-[#9A7E6F] italic">No flat-priced Grab &amp; Go items yet.</p>
         ) : (
           <ProductTable products={grabGoProducts} onPackagingCost={updatePackagingCost} />
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-extrabold text-[#4B2B1D] mb-1">Add-Ons</h2>
+        <p className="text-sm text-[#6B4E3D] mb-3 max-w-2xl">
+          Sold alongside a Hot Case item at the POS, not standalone — real revenue/tax in their own right, so tracked here too.
+        </p>
+        {addonProducts.length === 0 ? (
+          <p className="text-sm text-[#9A7E6F] italic">No add-ons yet.</p>
+        ) : (
+          <ProductTable products={addonProducts} onPackagingCost={updatePackagingCost} />
         )}
       </section>
     </div>
@@ -384,12 +399,16 @@ function ProductTable({
               <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{money(p.priceCents)}</td>
               <td className="px-4 py-2.5 text-right tabular-nums text-[#6B4E3D]">{money(p.ingredientCostCents)}</td>
               <td className="px-4 py-2.5 text-right">
-                <input
-                  type="number" min="0" step="0.01"
-                  defaultValue={((p.packagingCostCents || 0) / 100).toFixed(2)}
-                  onBlur={(e) => onPackagingCost(p, e.target.value)}
-                  className="w-20 text-right border border-[#B9A88F] rounded-lg px-2 py-1 text-xs font-semibold tabular-nums"
-                />
+                {p.type === 'addon' ? (
+                  <span className="text-[#9A7E6F]">—</span>
+                ) : (
+                  <input
+                    type="number" min="0" step="0.01"
+                    defaultValue={((p.packagingCostCents || 0) / 100).toFixed(2)}
+                    onBlur={(e) => onPackagingCost(p, e.target.value)}
+                    className="w-20 text-right border border-[#B9A88F] rounded-lg px-2 py-1 text-xs font-semibold tabular-nums"
+                  />
+                )}
               </td>
               <td className={`px-4 py-2.5 text-right font-bold tabular-nums ${p.marginCents != null && p.marginCents < 0 ? 'text-[#D62F3D]' : 'text-[#2F7A4D]'}`}>
                 {p.marginCents == null ? '—' : `${money(p.marginCents)} (${p.marginPct}%)`}
