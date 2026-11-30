@@ -72,9 +72,12 @@ export default function PosPage() {
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [variantModalItem, setVariantModalItem] = useState<CatalogItem | null>(null)
   const [cart, setCart] = useState<CartLine[]>([])
+  const [customerName, setCustomerName] = useState('')
+  const [customerPhone, setCustomerPhone] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card')
   const [chargeState, setChargeState] = useState<ChargeState>('idle')
   const [chargeMessage, setChargeMessage] = useState('')
+  const [ticketNumber, setTicketNumber] = useState<number | null>(null)
 
   const terminalRef = useRef<Terminal | null>(null)
   const readerRef = useRef<Reader | null>(null)
@@ -146,18 +149,22 @@ export default function PosPage() {
   async function charge() {
     if (cart.length === 0) return
     const items = cart.map((l) => ({ mealName: l.name, category: l.category, quantity: l.qty, price: l.price, recipeId: l.recipeId, counterProductId: l.counterProductId }))
+    const customerInfo = { customerName: customerName.trim() || undefined, customerPhone: customerPhone.trim() || undefined }
 
     if (paymentMethod === 'cash') {
       setChargeState('processing')
       setChargeMessage('Recording cash sale…')
       try {
-        await axios.post(`${apiUrl()}/api/admin/terminal/cash-sale`, { items }, authConfig())
+        const res = await axios.post(`${apiUrl()}/api/admin/terminal/cash-sale`, { items, ...customerInfo }, authConfig())
+        setTicketNumber(res.data.data.ticketNumber)
         setChargeState('approved')
         setChargeMessage(`${money(total)} cash received`)
         setTimeout(() => {
           setCart([])
+          setCustomerName('')
+          setCustomerPhone('')
           setChargeState('idle')
-        }, 2500)
+        }, 3500)
       } catch (err: any) {
         console.error('Error recording cash sale:', err)
         setChargeState('error')
@@ -171,8 +178,9 @@ export default function PosPage() {
     try {
       await ensureReaderConnected()
 
-      const chargeRes = await axios.post(`${apiUrl()}/api/admin/terminal/charge`, { items }, authConfig())
-      const { clientSecret } = chargeRes.data.data
+      const chargeRes = await axios.post(`${apiUrl()}/api/admin/terminal/charge`, { items, ...customerInfo }, authConfig())
+      const { clientSecret, ticketNumber: newTicketNumber } = chargeRes.data.data
+      setTicketNumber(newTicketNumber)
 
       setChargeState('collecting')
       setChargeMessage('Insert, tap, or swipe on the reader')
@@ -188,8 +196,10 @@ export default function PosPage() {
       setChargeMessage(`${money(total)} approved`)
       setTimeout(() => {
         setCart([])
+        setCustomerName('')
+        setCustomerPhone('')
         setChargeState('idle')
-      }, 2500)
+      }, 3500)
     } catch (err: any) {
       console.error('Error charging reader:', err)
       setChargeState('error')
@@ -339,6 +349,22 @@ export default function PosPage() {
             ))}
           </div>
           <div className="px-5 pt-4 pb-5 border-t border-[#B9A88F]">
+            <div className="flex gap-1.5 mb-3">
+              <input
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                disabled={chargeState !== 'idle' && chargeState !== 'error'}
+                placeholder="Name for the order"
+                className="flex-1 min-w-0 rounded-xl border border-[#B9A88F] bg-white px-3 py-2 text-sm font-semibold text-[#4B2B1D] disabled:opacity-60"
+              />
+              <input
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                disabled={chargeState !== 'idle' && chargeState !== 'error'}
+                placeholder="Phone (optional)"
+                className="w-32 flex-shrink-0 rounded-xl border border-[#B9A88F] bg-white px-3 py-2 text-sm font-semibold text-[#4B2B1D] disabled:opacity-60"
+              />
+            </div>
             <div className="flex justify-between text-sm font-semibold text-[#6B4E3D] mb-1">
               <span>Subtotal</span>
               <span className="tabular-nums">{money(subtotalCents / 100)}</span>
@@ -410,7 +436,13 @@ export default function PosPage() {
             ) : (
               <div className="w-11 h-11 mx-auto mb-4 rounded-full border-[5px] border-[#E4C9A1] border-t-[#2E527F] animate-spin" />
             )}
+            {chargeState === 'approved' && ticketNumber != null && (
+              <p className="font-black text-3xl mb-1.5 text-[#2E527F]">Order #{ticketNumber}</p>
+            )}
             <p className="font-bold text-lg">{chargeMessage}</p>
+            {chargeState === 'approved' && customerName.trim() && (
+              <p className="text-sm font-semibold text-[#6B4E3D] mt-1">{customerName.trim()}</p>
+            )}
           </div>
         </div>
       )}
