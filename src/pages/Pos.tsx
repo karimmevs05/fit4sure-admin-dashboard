@@ -70,6 +70,7 @@ export default function PosPage() {
   const [activeSection, setActiveSection] = useState<CatalogItem['section']>('hot_case')
   const [activeDaypart, setActiveDaypart] = useState<'breakfast' | 'lunch'>('lunch')
   const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [variantModalItem, setVariantModalItem] = useState<CatalogItem | null>(null)
   const [cart, setCart] = useState<CartLine[]>([])
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card')
   const [chargeState, setChargeState] = useState<ChargeState>('idle')
@@ -298,27 +299,13 @@ export default function PosPage() {
                             </button>
                           )
                         }
-                        const isOpen = expandedId === item.id
                         const variants = item.variantPrices || []
                         return (
-                          <div key={item.id} onClick={() => setExpandedId(isOpen ? null : item.id)} className={`bg-white border rounded-2xl p-4 flex flex-col gap-2.5 cursor-pointer ${isOpen ? 'border-[#2E527F] shadow-md' : 'border-[#E4C9A1]'}`}>
+                          <button key={item.id} onClick={() => setVariantModalItem(item)} className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left">
                             <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
-                            {isOpen ? (
-                              <div className="flex flex-wrap gap-1.5">
-                                {variants.map((v) => (
-                                  <button
-                                    key={v.label}
-                                    onClick={(e) => { e.stopPropagation(); addToCart(`${item.name} (${v.label})`, item.productType || cat, v.price, item.recipeId, item.id) }}
-                                    className="border-2 border-[#2E527F] text-[#2E527F] font-bold text-[13px] px-2.5 py-1.5 rounded-full"
-                                  >
-                                    {v.label} · {money(v.price)}
-                                  </button>
-                                ))}
-                              </div>
-                            ) : (
-                              <p className="font-bold text-[#2E527F] mt-auto">from {money(Math.min(...variants.map((v) => v.price)))}</p>
-                            )}
-                          </div>
+                            <p className="text-xs font-semibold text-[#9A7E6F]">{variants.length} sizes</p>
+                            <p className="font-bold text-[#2E527F] mt-auto">from {money(Math.min(...variants.map((v) => v.price)))}</p>
+                          </button>
                         )
                       })}
                     </div>
@@ -388,6 +375,30 @@ export default function PosPage() {
           </div>
         </div>
       </div>
+
+      {variantModalItem && (
+        <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={() => setVariantModalItem(null)}>
+          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[340px] max-w-[420px] border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
+            <p className="font-extrabold text-xl mb-5">{variantModalItem.name}</p>
+            <div className="flex flex-col gap-2.5">
+              {(variantModalItem.variantPrices || []).map((v) => (
+                <button
+                  key={v.label}
+                  onClick={() => {
+                    addToCart(`${variantModalItem.name} (${v.label})`, variantModalItem.productType || '', v.price, variantModalItem.recipeId, variantModalItem.id)
+                    setVariantModalItem(null)
+                  }}
+                  className="flex items-center justify-between rounded-2xl border-2 border-[#2E527F] px-5 py-3.5 text-[#2E527F] font-bold text-base"
+                >
+                  <span>{v.label}</span>
+                  <span>{money(v.price)}</span>
+                </button>
+              ))}
+            </div>
+            <button onClick={() => setVariantModalItem(null)} className="w-full text-center text-[#9A7E6F] text-sm font-semibold mt-5">Cancel</button>
+          </div>
+        </div>
+      )}
 
       {chargeState !== 'idle' && chargeState !== 'error' && (
         <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center">
