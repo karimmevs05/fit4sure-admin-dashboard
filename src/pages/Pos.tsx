@@ -20,6 +20,7 @@ type CatalogItem = {
   flatPrice: number | null
   formatPrices: Record<string, number> | null
   variantPrices: { label: string; price: number }[] | null
+  includedChoice: { groupName: string; options: string[] } | null
 }
 
 type CartLine = {
@@ -77,6 +78,7 @@ export default function PosPage() {
   const [addons, setAddons] = useState<Addon[]>([])
   const [addonModalItem, setAddonModalItem] = useState<CatalogItem | null>(null)
   const [selectedAddonIds, setSelectedAddonIds] = useState<Set<number>>(new Set())
+  const [selectedIncludedChoice, setSelectedIncludedChoice] = useState<string | null>(null)
   const [cart, setCart] = useState<CartLine[]>([])
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
@@ -113,13 +115,17 @@ export default function PosPage() {
     })
   }
 
-  // Adds the base item plus one cart line per selected add-on -- each
-  // add-on is its own line (own tax, own real product_addon_id so its
-  // revenue is traceable, own line item on the receipt), not folded into
-  // the base item's price, matching the printed menu's "+$X" convention.
+  // Adds the base item (its name carrying the required included choice,
+  // e.g. "Egg Platter (Bacon)" -- no price change, just what the kitchen
+  // should prepare) plus one cart line per selected add-on. Each add-on is
+  // its own line (own tax, own real product_addon_id so its revenue is
+  // traceable, own line item on the receipt), not folded into the base
+  // item's price, matching the printed menu's "+$X" convention.
   function confirmAddonSelection() {
     if (!addonModalItem) return
-    addToCart(addonModalItem.name, addonModalItem.productType || '', addonModalItem.flatPrice || 0, addonModalItem.recipeId, addonModalItem.id)
+    if (addonModalItem.includedChoice && !selectedIncludedChoice) return
+    const baseName = selectedIncludedChoice ? `${addonModalItem.name} (${selectedIncludedChoice})` : addonModalItem.name
+    addToCart(baseName, addonModalItem.productType || '', addonModalItem.flatPrice || 0, addonModalItem.recipeId, addonModalItem.id)
     for (const addon of addons) {
       if (selectedAddonIds.has(addon.id)) {
         addToCart(addon.name, 'Add-on', addon.price, null, null, addon.id)
@@ -127,6 +133,7 @@ export default function PosPage() {
     }
     setAddonModalItem(null)
     setSelectedAddonIds(new Set())
+    setSelectedIncludedChoice(null)
   }
 
   function toggleAddon(id: number) {
@@ -297,7 +304,7 @@ export default function PosPage() {
                     return (
                       <button
                         key={item.id}
-                        onClick={() => addons.length > 0 ? setAddonModalItem(item) : addToCart(item.name, item.productType || '', item.flatPrice || 0, item.recipeId, item.id)}
+                        onClick={() => (addons.length > 0 || item.includedChoice) ? setAddonModalItem(item) : addToCart(item.name, item.productType || '', item.flatPrice || 0, item.recipeId, item.id)}
                         className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left"
                       >
                         <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
@@ -480,30 +487,66 @@ export default function PosPage() {
       )}
 
       {addonModalItem && (
-        <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()) }}>
+        <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()); setSelectedIncludedChoice(null) }}>
           <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[340px] max-w-[420px] border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
             <p className="font-extrabold text-xl">{addonModalItem.name}</p>
             <p className="font-bold text-[#2E527F] mb-5">{money(addonModalItem.flatPrice || 0)}</p>
-            <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Make it yours — add-ons</p>
-            <div className="flex flex-col gap-2 max-h-[320px] overflow-y-auto">
-              {addons.map((addon) => {
-                const selected = selectedAddonIds.has(addon.id)
-                return (
-                  <button
-                    key={addon.id}
-                    onClick={() => toggleAddon(addon.id)}
-                    className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
-                  >
-                    <span>{addon.name}</span>
-                    <span>+{money(addon.price)}</span>
-                  </button>
-                )
-              })}
-            </div>
-            <button onClick={confirmAddonSelection} className="w-full rounded-2xl bg-[#CE711B] text-white font-bold text-base py-3 mt-5">
+
+            {addonModalItem.includedChoice && (
+              <div className="mb-5">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">
+                  Choice of {addonModalItem.includedChoice.groupName.toLowerCase()} — included
+                </p>
+                <div className="flex flex-col gap-2">
+                  {addonModalItem.includedChoice.options.map((option) => {
+                    const selected = selectedIncludedChoice === option
+                    return (
+                      <button
+                        key={option}
+                        onClick={() => setSelectedIncludedChoice(option)}
+                        className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${selected ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
+                      >
+                        <span>{option}</span>
+                        <span>{selected ? '✓' : ''}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            {addons.length > 0 && (
+              <>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Make it yours — add-ons</p>
+                <div className="flex flex-col gap-2 max-h-[320px] overflow-y-auto">
+                  {addons.map((addon) => {
+                    const selected = selectedAddonIds.has(addon.id)
+                    return (
+                      <button
+                        key={addon.id}
+                        onClick={() => toggleAddon(addon.id)}
+                        className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
+                      >
+                        <span>{addon.name}</span>
+                        <span>+{money(addon.price)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+
+            {addonModalItem.includedChoice && !selectedIncludedChoice && (
+              <p className="text-xs font-semibold text-[#D62F3D] mt-3">Pick a {addonModalItem.includedChoice.groupName.toLowerCase()} to continue.</p>
+            )}
+            <button
+              onClick={confirmAddonSelection}
+              disabled={!!addonModalItem.includedChoice && !selectedIncludedChoice}
+              className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] text-white font-bold text-base py-3 mt-3"
+            >
               Add to order
             </button>
-            <button onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()) }} className="w-full text-center text-[#9A7E6F] text-sm font-semibold mt-2.5">Cancel</button>
+            <button onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()); setSelectedIncludedChoice(null) }} className="w-full text-center text-[#9A7E6F] text-sm font-semibold mt-2.5">Cancel</button>
           </div>
         </div>
       )}

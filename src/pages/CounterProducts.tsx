@@ -30,6 +30,7 @@ type ProductType = { id: number; name: string; storage: string | null; default_s
 
 type Variant = { id?: number; label: string; priceCents: number }
 type Addon = { id: number; name: string; price_cents: number; active: boolean }
+type ChoiceGroup = { id: number; name: string; options: { id: number; label: string }[] }
 
 type CounterProduct = {
   id: number
@@ -43,6 +44,7 @@ type CounterProduct = {
   pricing_mode: 'flat' | 'format' | 'variant'
   flat_price_cents: number | null
   variants: Variant[]
+  included_choice_group_id: number | null
   daypart: 'breakfast' | 'lunch' | 'all'
   active: boolean
   sort_order: number
@@ -66,6 +68,7 @@ export default function CounterProductsPage() {
   const [recipes, setRecipes] = useState<Recipe[]>([])
   const [productTypes, setProductTypes] = useState<ProductType[]>([])
   const [addons, setAddons] = useState<Addon[]>([])
+  const [choiceGroups, setChoiceGroups] = useState<ChoiceGroup[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showAdd, setShowAdd] = useState<CounterProduct['section'] | null>(null)
@@ -73,16 +76,18 @@ export default function CounterProductsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [productsRes, recipesRes, typesRes, addonsRes] = await Promise.all([
+      const [productsRes, recipesRes, typesRes, addonsRes, choiceGroupsRes] = await Promise.all([
         axios.get(`${apiUrl()}/api/admin/counter-products`, authConfig()),
         axios.get(`${apiUrl()}/api/admin/recipes/lightweight`, authConfig()),
         axios.get(`${apiUrl()}/api/admin/counter-products/product-types`, authConfig()),
         axios.get(`${apiUrl()}/api/admin/counter-products/addons`, authConfig()),
+        axios.get(`${apiUrl()}/api/admin/counter-products/choice-groups`, authConfig()),
       ])
       setItems(productsRes.data.data)
       setRecipes(recipesRes.data.data)
       setProductTypes(typesRes.data.data)
       setAddons(addonsRes.data.data)
+      setChoiceGroups(choiceGroupsRes.data.data)
     } catch (err) {
       console.error('Error loading counter products:', err)
       setError('Failed to load counter products')
@@ -90,6 +95,27 @@ export default function CounterProductsPage() {
       setLoading(false)
     }
   }, [])
+
+  async function setIncludedChoiceGroup(item: CounterProduct, groupId: number | null) {
+    const prev = items
+    setItems(items.map((i) => (i.id === item.id ? { ...i, included_choice_group_id: groupId } : i)))
+    try {
+      await axios.put(`${apiUrl()}/api/admin/counter-products/${item.id}`, { includedChoiceGroupId: groupId }, authConfig())
+    } catch (err) {
+      console.error('Error setting included choice group:', err)
+      setItems(prev)
+    }
+  }
+
+  async function createChoiceGroup(name: string, options: string[]) {
+    try {
+      const res = await axios.post(`${apiUrl()}/api/admin/counter-products/choice-groups`, { name, options }, authConfig())
+      setChoiceGroups([...choiceGroups, res.data.data])
+    } catch (err: any) {
+      console.error('Error creating choice group:', err)
+      setError(err.response?.data?.error || 'Failed to create choice group')
+    }
+  }
 
   async function toggleAddonActive(addon: Addon) {
     const prev = addons
@@ -241,7 +267,7 @@ export default function CounterProductsPage() {
               sectionItems.length === 0 ? (
                 <p className="text-sm text-[#9A7E6F] italic">No products yet — add the real ones above.</p>
               ) : (
-                <ItemList items={sectionItems} isHotCase onToggle={toggleActive} onDaypart={updateDaypart} onLabel={setLabelTarget} />
+                <ItemList items={sectionItems} isHotCase onToggle={toggleActive} onDaypart={updateDaypart} onLabel={setLabelTarget} choiceGroups={choiceGroups} onIncludedChoiceGroup={setIncludedChoiceGroup} />
               )
             ) : (
               productTypes.map((pt) => {
@@ -252,7 +278,7 @@ export default function CounterProductsPage() {
                     {typeItems.length === 0 ? (
                       <p className="text-sm text-[#C9B49A] italic">No products yet</p>
                     ) : (
-                      <ItemList items={typeItems} isHotCase={false} onToggle={toggleActive} onDaypart={updateDaypart} onLabel={setLabelTarget} />
+                      <ItemList items={typeItems} isHotCase={false} onToggle={toggleActive} onDaypart={updateDaypart} onLabel={setLabelTarget} choiceGroups={choiceGroups} onIncludedChoiceGroup={setIncludedChoiceGroup} />
                     )}
                   </div>
                 )
@@ -263,6 +289,7 @@ export default function CounterProductsPage() {
       })}
 
       <AddonManager addons={addons} onToggle={toggleAddonActive} onCreate={createAddon} />
+      <ChoiceGroupManager choiceGroups={choiceGroups} onCreate={createChoiceGroup} />
     </div>
   )
 }
@@ -339,14 +366,82 @@ function AddonManager({
   )
 }
 
+// Required, no-charge choices a specific flat-priced Hot Case plate's menu
+// listing describes (e.g. Egg Platter's "with bacon, turkey bacon, chicken
+// sausage or regular sausage") -- see
+// migrations/create_product_choice_groups.sql. A group is reusable across
+// products; which product uses which group is set on that product's own
+// row above (the "Choice of X" select next to Hot Case items).
+function ChoiceGroupManager({
+  choiceGroups, onCreate,
+}: {
+  choiceGroups: ChoiceGroup[]
+  onCreate: (name: string, options: string[]) => void
+}) {
+  const [name, setName] = useState('')
+  const [optionsText, setOptionsText] = useState('')
+
+  function submit() {
+    const options = optionsText.split(',').map((o) => o.trim()).filter(Boolean)
+    if (!name.trim() || options.length < 2) return
+    onCreate(name.trim(), options)
+    setName('')
+    setOptionsText('')
+  }
+
+  return (
+    <div className="mt-10">
+      <h2 className="text-lg font-extrabold text-[#4B2B1D] mb-1">Included Choice Groups</h2>
+      <p className="text-sm text-[#6B4E3D] mb-3 max-w-2xl">
+        A required, no-charge choice a plate's menu listing describes (e.g. "with bacon, turkey bacon, chicken sausage or regular sausage") — doesn't change price, just records what the kitchen should prepare. Link a group to a specific Hot Case item above.
+      </p>
+      <div className="rounded-2xl border border-[#E4C9A1] overflow-hidden mb-4">
+        {choiceGroups.length === 0 ? (
+          <p className="text-sm text-[#9A7E6F] italic p-4">No choice groups yet.</p>
+        ) : choiceGroups.map((g, idx) => (
+          <div key={g.id} className={`px-4 py-3 ${idx > 0 ? 'border-t border-[#E4C9A1]' : ''} bg-white`}>
+            <p className="font-bold text-[#4B2B1D]">{g.name}</p>
+            <p className="text-xs text-[#9A7E6F]">{g.options.map((o) => o.label).join(' · ')}</p>
+          </div>
+        ))}
+      </div>
+      <div className="rounded-2xl border border-[#2E527F] bg-[rgba(251,247,240,0.9)] p-5 flex flex-wrap items-end gap-4">
+        <div>
+          <label className="block text-xs font-bold text-[#6B4E3D] mb-1">Group name</label>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Protein"
+            className="w-40 border border-[#B9A88F] rounded-lg px-3 py-2 text-sm font-semibold"
+          />
+        </div>
+        <div className="flex-1 min-w-[260px]">
+          <label className="block text-xs font-bold text-[#6B4E3D] mb-1">Options (comma-separated)</label>
+          <input
+            value={optionsText}
+            onChange={(e) => setOptionsText(e.target.value)}
+            placeholder="e.g. Bacon, Turkey Bacon, Chicken Sausage, Regular Sausage"
+            className="w-full border border-[#B9A88F] rounded-lg px-3 py-2 text-sm font-semibold"
+          />
+        </div>
+        <button onClick={submit} className="rounded-xl bg-[#2E527F] text-white text-sm font-bold px-4 py-2">
+          Add
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function ItemList({
-  items, isHotCase, onToggle, onDaypart, onLabel,
+  items, isHotCase, onToggle, onDaypart, onLabel, choiceGroups, onIncludedChoiceGroup,
 }: {
   items: CounterProduct[]
   isHotCase: boolean
   onToggle: (item: CounterProduct) => void
   onDaypart: (item: CounterProduct, daypart: CounterProduct['daypart']) => void
   onLabel: (target: { recipeId: number; category: string }) => void
+  choiceGroups: ChoiceGroup[]
+  onIncludedChoiceGroup: (item: CounterProduct, groupId: number | null) => void
 }) {
   return (
     <div className="rounded-2xl border border-[#E4C9A1] overflow-hidden">
@@ -376,6 +471,19 @@ function ItemList({
               <option value="all">All day</option>
               <option value="breakfast">Breakfast only</option>
               <option value="lunch">Lunch only</option>
+            </select>
+          )}
+
+          {isHotCase && item.pricing_mode === 'flat' && (
+            <select
+              value={item.included_choice_group_id ?? ''}
+              onChange={(e) => onIncludedChoiceGroup(item, e.target.value ? Number(e.target.value) : null)}
+              className="text-xs font-bold border border-[#B9A88F] rounded-lg px-2 py-1 bg-white text-[#4B2B1D]"
+            >
+              <option value="">No included choice</option>
+              {choiceGroups.map((g) => (
+                <option key={g.id} value={g.id}>Choice of {g.name.toLowerCase()}</option>
+              ))}
             </select>
           )}
 
