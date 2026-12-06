@@ -21,7 +21,12 @@ type CatalogItem = {
   formatPrices: Record<string, number> | null
   variantPrices: { label: string; price: number }[] | null
   includedChoice: { groupName: string; options: string[] } | null
+  // null = untracked, sells without limit. See
+  // migrations/create_counter_product_stock.sql.
+  stockOnHand: number | null
 }
+
+type StockRow = { id: number; name: string; section: CatalogItem['section']; quantityOnHand: number | null }
 
 type CartLine = {
   id: string // itemId::category, mirrors the mockup's dedup key
@@ -71,8 +76,11 @@ export default function PosPage() {
   const [items, setItems] = useState<CatalogItem[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [view, setView] = useState<'catalog' | 'inventory'>('catalog')
   const [activeSection, setActiveSection] = useState<CatalogItem['section']>('hot_case')
   const [activeDaypart, setActiveDaypart] = useState<'breakfast' | 'lunch'>('lunch')
+  const [stockRows, setStockRows] = useState<StockRow[]>([])
+  const [stockLoading, setStockLoading] = useState(false)
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [variantModalItem, setVariantModalItem] = useState<CatalogItem | null>(null)
   const [addons, setAddons] = useState<Addon[]>([])
@@ -105,6 +113,33 @@ export default function PosPage() {
   }, [])
 
   useEffect(() => { load() }, [load])
+
+  const loadStock = useCallback(async () => {
+    setStockLoading(true)
+    try {
+      const res = await axios.get(`${apiUrl()}/api/admin/counter-products/stock`, authConfig())
+      setStockRows(res.data.data)
+    } catch (err) {
+      console.error('Error loading counter stock:', err)
+    } finally {
+      setStockLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { if (view === 'inventory') loadStock() }, [view, loadStock])
+
+  async function saveStock(id: number, quantityOnHand: number) {
+    const prev = stockRows
+    setStockRows(stockRows.map((r) => (r.id === id ? { ...r, quantityOnHand } : r)))
+    try {
+      await axios.put(`${apiUrl()}/api/admin/counter-products/stock`, { counterProductId: id, quantityOnHand }, authConfig())
+      // Keeps the catalog's own sold-out gating in sync without a full page reload.
+      setItems(items.map((i) => (i.id === id ? { ...i, stockOnHand: quantityOnHand } : i)))
+    } catch (err) {
+      console.error('Error saving counter stock:', err)
+      setStockRows(prev)
+    }
+  }
 
   function addToCart(name: string, category: string, price: number, recipeId: number | null, counterProductId: number | null, addonId: number | null = null) {
     const id = `${name}::${category}`
@@ -273,14 +308,20 @@ export default function PosPage() {
               {SECTIONS.map((s) => (
                 <button
                   key={s.key}
-                  onClick={() => { setActiveSection(s.key); setExpandedId(null) }}
-                  className={`font-bold text-sm px-4 py-2.5 rounded-t-xl whitespace-nowrap ${activeSection === s.key ? 'bg-[#2E527F] text-white' : 'bg-[#F7F1E6] text-[#6B4E3D] opacity-70'}`}
+                  onClick={() => { setView('catalog'); setActiveSection(s.key); setExpandedId(null) }}
+                  className={`font-bold text-sm px-4 py-2.5 rounded-t-xl whitespace-nowrap ${view === 'catalog' && activeSection === s.key ? 'bg-[#2E527F] text-white' : 'bg-[#F7F1E6] text-[#6B4E3D] opacity-70'}`}
                 >
                   {s.label}
                 </button>
               ))}
+              <button
+                onClick={() => setView('inventory')}
+                className={`font-bold text-sm px-4 py-2.5 rounded-t-xl whitespace-nowrap ${view === 'inventory' ? 'bg-[#2E527F] text-white' : 'bg-[#F7F1E6] text-[#6B4E3D] opacity-70'}`}
+              >
+                Inventory
+              </button>
             </div>
-            {activeSection === 'hot_case' && (
+            {view === 'catalog' && activeSection === 'hot_case' && (
               <div className="flex gap-1.5 flex-shrink-0">
                 {(['breakfast', 'lunch'] as const).map((dp) => (
                   <button
@@ -296,29 +337,37 @@ export default function PosPage() {
           </div>
 
           <div className="flex-1 overflow-y-auto p-5">
-            {activeSection === 'hot_case' ? (
+            {view === 'inventory' ? (
+              <InventoryView rows={stockRows} loading={stockLoading} onSave={saveStock} />
+            ) : activeSection === 'hot_case' ? (
               <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
                 {visibleHotCase.length === 0 && <p className="text-sm italic text-[#9A7E6F]">No {activeDaypart} items on the Hot Case right now.</p>}
                 {visibleHotCase.map((item) => {
+                  const soldOut = item.stockOnHand === 0
                   if (item.pricingMode === 'flat') {
                     return (
                       <button
                         key={item.id}
+                        disabled={soldOut}
                         onClick={() => (addons.length > 0 || item.includedChoice) ? setAddonModalItem(item) : addToCart(item.name, item.productType || '', item.flatPrice || 0, item.recipeId, item.id)}
-                        className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left"
+                        className={`bg-white border rounded-2xl p-4 flex flex-col gap-2.5 text-left ${soldOut ? 'border-[#E4C9A1] opacity-45' : 'border-[#E4C9A1]'}`}
                       >
                         <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
-                        <p className="font-bold text-[#2E527F] mt-auto">{money(item.flatPrice || 0)}</p>
+                        {soldOut ? <p className="font-bold text-[#D62F3D] mt-auto">Sold out</p> : <p className="font-bold text-[#2E527F] mt-auto">{money(item.flatPrice || 0)}</p>}
                       </button>
                     )
                   }
                   if (item.pricingMode === 'variant') {
                     const variants = item.variantPrices || []
                     return (
-                      <button key={item.id} onClick={() => setVariantModalItem(item)} className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left">
+                      <button key={item.id} disabled={soldOut} onClick={() => setVariantModalItem(item)} className={`bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left ${soldOut ? 'opacity-45' : ''}`}>
                         <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
-                        <p className="text-xs font-semibold text-[#9A7E6F]">{variants.length} sizes</p>
-                        <p className="font-bold text-[#2E527F] mt-auto">from {money(Math.min(...variants.map((v) => v.price)))}</p>
+                        {soldOut ? <p className="font-bold text-[#D62F3D] mt-auto">Sold out</p> : (
+                          <>
+                            <p className="text-xs font-semibold text-[#9A7E6F]">{variants.length} sizes</p>
+                            <p className="font-bold text-[#2E527F] mt-auto">from {money(Math.min(...variants.map((v) => v.price)))}</p>
+                          </>
+                        )}
                       </button>
                     )
                   }
@@ -357,24 +406,30 @@ export default function PosPage() {
                     <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#9A7E6F] mb-2">{cat}</h3>
                     <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
                       {catItems.map((item) => {
+                        const soldOut = item.stockOnHand === 0
                         if (item.pricingMode !== 'variant') {
                           return (
                             <button
                               key={item.id}
+                              disabled={soldOut}
                               onClick={() => addToCart(item.name, item.productType || cat, item.flatPrice || 0, item.recipeId, item.id)}
-                              className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left"
+                              className={`bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left ${soldOut ? 'opacity-45' : ''}`}
                             >
                               <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
-                              <p className="font-bold text-[#2E527F] mt-auto">{money(item.flatPrice || 0)}</p>
+                              {soldOut ? <p className="font-bold text-[#D62F3D] mt-auto">Sold out</p> : <p className="font-bold text-[#2E527F] mt-auto">{money(item.flatPrice || 0)}</p>}
                             </button>
                           )
                         }
                         const variants = item.variantPrices || []
                         return (
-                          <button key={item.id} onClick={() => setVariantModalItem(item)} className="bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left">
+                          <button key={item.id} disabled={soldOut} onClick={() => setVariantModalItem(item)} className={`bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left ${soldOut ? 'opacity-45' : ''}`}>
                             <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
-                            <p className="text-xs font-semibold text-[#9A7E6F]">{variants.length} sizes</p>
-                            <p className="font-bold text-[#2E527F] mt-auto">from {money(Math.min(...variants.map((v) => v.price)))}</p>
+                            {soldOut ? <p className="font-bold text-[#D62F3D] mt-auto">Sold out</p> : (
+                              <>
+                                <p className="text-xs font-semibold text-[#9A7E6F]">{variants.length} sizes</p>
+                                <p className="font-bold text-[#2E527F] mt-auto">from {money(Math.min(...variants.map((v) => v.price)))}</p>
+                              </>
+                            )}
                           </button>
                         )
                       })}
@@ -571,6 +626,71 @@ export default function PosPage() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// Daily per-item unit counts ("Egg Platter: 7 left today") -- editable right
+// from the counter, resets each day since it's keyed on today's date
+// server-side. A row with no count yet shows "Not tracked" (sells without
+// limit); entering a number here is what opts an item in for today.
+function InventoryView({ rows, loading, onSave }: { rows: StockRow[]; loading: boolean; onSave: (id: number, quantityOnHand: number) => void }) {
+  const [drafts, setDrafts] = useState<Record<number, string>>({})
+
+  if (loading) return <p className="text-sm italic text-[#9A7E6F]">Loading today's stock…</p>
+  if (rows.length === 0) return <p className="text-sm italic text-[#9A7E6F]">No counter products yet.</p>
+
+  const sections: { key: StockRow['section']; label: string }[] = [
+    { key: 'hot_case', label: 'Hot Case' },
+    { key: 'grab_go_hot', label: 'Grab & Go — Hot' },
+    { key: 'grab_go_cold', label: 'Grab & Go — Cold' },
+  ]
+
+  return (
+    <div className="max-w-xl">
+      {sections.map((s) => {
+        const sectionRows = rows.filter((r) => r.section === s.key)
+        if (sectionRows.length === 0) return null
+        return (
+          <div key={s.key} className="mb-6">
+            <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#9A7E6F] mb-2">{s.label}</h3>
+            <div className="rounded-2xl border border-[#E4C9A1] overflow-hidden bg-white">
+              {sectionRows.map((row, idx) => {
+                const draft = drafts[row.id]
+                const value = draft !== undefined ? draft : (row.quantityOnHand ?? '')
+                return (
+                  <div key={row.id} className={`flex items-center gap-3 px-4 py-3 ${idx > 0 ? 'border-t border-[#E4C9A1]' : ''}`}>
+                    <p className="flex-1 font-bold text-[#4B2B1D] truncate">{row.name}</p>
+                    <p className="text-xs font-semibold text-[#9A7E6F] w-24 text-right">
+                      {row.quantityOnHand === null ? 'Not tracked' : row.quantityOnHand === 0 ? 'Sold out' : `${row.quantityOnHand} left`}
+                    </p>
+                    <input
+                      type="number"
+                      min={0}
+                      value={value}
+                      placeholder="—"
+                      onChange={(e) => setDrafts({ ...drafts, [row.id]: e.target.value })}
+                      className="w-20 rounded-lg border border-[#B9A88F] px-2 py-1.5 text-sm font-semibold text-right text-[#4B2B1D]"
+                    />
+                    <button
+                      onClick={() => {
+                        const n = Number(draft)
+                        if (draft === undefined || draft === '' || !Number.isInteger(n) || n < 0) return
+                        onSave(row.id, n)
+                        setDrafts((d) => { const next = { ...d }; delete next[row.id]; return next })
+                      }}
+                      disabled={draft === undefined || draft === ''}
+                      className="text-xs font-bold rounded-lg px-3 py-1.5 whitespace-nowrap bg-[#2E527F] text-white disabled:opacity-40"
+                    >
+                      Set
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
