@@ -404,25 +404,25 @@ export default function PosPage() {
                 <button
                   key={s.key}
                   onClick={() => { setView('catalog'); setActiveSection(s.key); setExpandedId(null) }}
-                  className={`font-bold text-sm px-4 py-2.5 rounded-t-xl whitespace-nowrap ${view === 'catalog' && activeSection === s.key ? 'bg-[#2E527F] text-white' : 'bg-[#F7F1E6] text-[#6B4E3D] opacity-70'}`}
+                  className={`font-bold text-base px-6 py-3.5 rounded-t-xl whitespace-nowrap ${view === 'catalog' && activeSection === s.key ? 'bg-[#2E527F] text-white' : 'bg-[#F7F1E6] text-[#6B4E3D] opacity-70'}`}
                 >
                   {s.label}
                 </button>
               ))}
               <button
                 onClick={() => setView('inventory')}
-                className={`font-bold text-sm px-4 py-2.5 rounded-t-xl whitespace-nowrap ${view === 'inventory' ? 'bg-[#2E527F] text-white' : 'bg-[#F7F1E6] text-[#6B4E3D] opacity-70'}`}
+                className={`font-bold text-base px-6 py-3.5 rounded-t-xl whitespace-nowrap ${view === 'inventory' ? 'bg-[#2E527F] text-white' : 'bg-[#F7F1E6] text-[#6B4E3D] opacity-70'}`}
               >
                 Inventory
               </button>
             </div>
             {view === 'catalog' && activeSection === 'hot_case' && (
-              <div className="flex gap-1.5 flex-shrink-0">
+              <div className="flex gap-2 flex-shrink-0">
                 {(['breakfast', 'lunch'] as const).map((dp) => (
                   <button
                     key={dp}
                     onClick={() => setActiveDaypart(dp)}
-                    className={`text-xs font-bold px-3.5 py-1.5 rounded-full border-2 border-[#2E527F] ${activeDaypart === dp ? 'bg-[#2E527F] text-white' : 'text-[#2E527F]'}`}
+                    className={`text-base font-bold px-6 py-3 rounded-full border-2 border-[#2E527F] ${activeDaypart === dp ? 'bg-[#2E527F] text-white' : 'text-[#2E527F]'}`}
                   >
                     {dp === 'breakfast' ? 'Breakfast' : 'Lunch'}
                   </button>
@@ -437,22 +437,22 @@ export default function PosPage() {
             ) : activeSection === 'hot_case' ? (
               <>
                 {(plateProteins.length > 0 || plateSides.length > 0) && (
-                  <div className="flex gap-3 mb-5">
+                  <div className="flex gap-3.5 mb-5">
                     {(['full', 'custom', 'individual'] as const).map((mode) => (
                       <button
                         key={mode}
                         onClick={() => setPlateBuilderMode(mode)}
-                        className="rounded-2xl border-2 border-[#2E527F] bg-white px-5 py-4 text-left flex-1 max-w-[220px]"
+                        className="rounded-2xl border-2 border-[#2E527F] bg-white px-6 py-5 text-left flex-1 max-w-[260px]"
                       >
-                        <p className="font-extrabold text-[#2E527F]">{mode === 'full' ? 'Full Plate' : mode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
-                        <p className="text-xs font-semibold text-[#9A7E6F] mt-1">
+                        <p className="font-extrabold text-lg text-[#2E527F]">{mode === 'full' ? 'Full Plate' : mode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
+                        <p className="text-sm font-semibold text-[#9A7E6F] mt-1">
                           {mode === 'full' ? '1 protein + 3 sides' : mode === 'custom' ? 'Pick anything, any amount' : 'One item alone'}
                         </p>
                       </button>
                     ))}
                   </div>
                 )}
-              <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
+              <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))' }}>
                 {wholeDishHotCase.length === 0 && plateProteins.length === 0 && plateSides.length === 0 && <p className="text-sm italic text-[#9A7E6F]">No {activeDaypart} items on the Hot Case right now.</p>}
                 {wholeDishHotCase.map((item) => {
                   const soldOut = item.stockOnHand === 0
@@ -462,9 +462,9 @@ export default function PosPage() {
                         key={item.id}
                         disabled={soldOut}
                         onClick={() => (addons.length > 0 || item.includedChoice) ? setAddonModalItem(item) : addToCart(item.name, item.productType || '', item.flatPrice || 0, item.recipeId, item.id)}
-                        className={`bg-white border rounded-2xl p-4 flex flex-col gap-2.5 text-left ${soldOut ? 'border-[#E4C9A1] opacity-45' : 'border-[#E4C9A1]'}`}
+                        className={`bg-white border rounded-2xl p-5 flex flex-col gap-3 text-left ${soldOut ? 'border-[#E4C9A1] opacity-45' : 'border-[#E4C9A1]'}`}
                       >
-                        <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                        <p className="font-bold text-lg leading-tight text-[#4B2B1D]">{item.name}</p>
                         {soldOut ? <p className="font-bold text-[#D62F3D] mt-auto">Sold out</p> : <p className="font-bold text-[#2E527F] mt-auto">{money(item.flatPrice || 0)}</p>}
                       </button>
                     )
@@ -472,8 +472,8 @@ export default function PosPage() {
                   if (item.pricingMode === 'variant') {
                     const variants = item.variantPrices || []
                     return (
-                      <button key={item.id} disabled={soldOut} onClick={() => setVariantModalItem(item)} className={`bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left ${soldOut ? 'opacity-45' : ''}`}>
-                        <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                      <button key={item.id} disabled={soldOut} onClick={() => setVariantModalItem(item)} className={`bg-white border border-[#E4C9A1] rounded-2xl p-5 flex flex-col gap-3 text-left ${soldOut ? 'opacity-45' : ''}`}>
+                        <p className="font-bold text-lg leading-tight text-[#4B2B1D]">{item.name}</p>
                         {soldOut ? <p className="font-bold text-[#D62F3D] mt-auto">Sold out</p> : (
                           <>
                             <p className="text-xs font-semibold text-[#9A7E6F]">{variants.length} sizes</p>
@@ -486,15 +486,15 @@ export default function PosPage() {
                   const isOpen = expandedId === item.id
                   const prices = item.formatPrices || {}
                   return (
-                    <div key={item.id} onClick={() => setExpandedId(isOpen ? null : item.id)} className={`bg-white border rounded-2xl p-4 flex flex-col gap-2.5 cursor-pointer ${isOpen ? 'border-[#2E527F] shadow-md' : 'border-[#E4C9A1]'}`}>
-                      <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                    <div key={item.id} onClick={() => setExpandedId(isOpen ? null : item.id)} className={`bg-white border rounded-2xl p-5 flex flex-col gap-3 cursor-pointer ${isOpen ? 'border-[#2E527F] shadow-md' : 'border-[#E4C9A1]'}`}>
+                      <p className="font-bold text-lg leading-tight text-[#4B2B1D]">{item.name}</p>
                       {isOpen ? (
                         <div className="flex flex-wrap gap-1.5">
                           {Object.entries(prices).map(([cat, price]) => (
                             <button
                               key={cat}
                               onClick={(e) => { e.stopPropagation(); addToCart(item.name, cat, price, item.recipeId, item.id) }}
-                              className="border-2 border-[#2E527F] text-[#2E527F] font-bold text-[13px] px-2.5 py-1.5 rounded-full"
+                              className="border-2 border-[#2E527F] text-[#2E527F] font-bold text-sm px-4 py-2.5 rounded-full"
                             >
                               {cat} · {money(price)}
                             </button>
@@ -517,7 +517,7 @@ export default function PosPage() {
                 return (
                   <div key={cat} className="mb-5">
                     <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#9A7E6F] mb-2">{cat}</h3>
-                    <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
+                    <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))' }}>
                       {catItems.map((item) => {
                         const soldOut = item.stockOnHand === 0
                         if (item.pricingMode !== 'variant') {
@@ -526,17 +526,17 @@ export default function PosPage() {
                               key={item.id}
                               disabled={soldOut}
                               onClick={() => addToCart(item.name, item.productType || cat, item.flatPrice || 0, item.recipeId, item.id)}
-                              className={`bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left ${soldOut ? 'opacity-45' : ''}`}
+                              className={`bg-white border border-[#E4C9A1] rounded-2xl p-5 flex flex-col gap-3 text-left ${soldOut ? 'opacity-45' : ''}`}
                             >
-                              <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                              <p className="font-bold text-lg leading-tight text-[#4B2B1D]">{item.name}</p>
                               {soldOut ? <p className="font-bold text-[#D62F3D] mt-auto">Sold out</p> : <p className="font-bold text-[#2E527F] mt-auto">{money(item.flatPrice || 0)}</p>}
                             </button>
                           )
                         }
                         const variants = item.variantPrices || []
                         return (
-                          <button key={item.id} disabled={soldOut} onClick={() => setVariantModalItem(item)} className={`bg-white border border-[#E4C9A1] rounded-2xl p-4 flex flex-col gap-2.5 text-left ${soldOut ? 'opacity-45' : ''}`}>
-                            <p className="font-bold text-[16.5px] leading-tight text-[#4B2B1D]">{item.name}</p>
+                          <button key={item.id} disabled={soldOut} onClick={() => setVariantModalItem(item)} className={`bg-white border border-[#E4C9A1] rounded-2xl p-5 flex flex-col gap-3 text-left ${soldOut ? 'opacity-45' : ''}`}>
+                            <p className="font-bold text-lg leading-tight text-[#4B2B1D]">{item.name}</p>
                             {soldOut ? <p className="font-bold text-[#D62F3D] mt-auto">Sold out</p> : (
                               <>
                                 <p className="text-xs font-semibold text-[#9A7E6F]">{variants.length} sizes</p>
@@ -554,7 +554,7 @@ export default function PosPage() {
           </div>
         </div>
 
-        <div className="w-[360px] flex-shrink-0 flex flex-col border-l" style={{ background: 'rgba(233, 223, 208, 0.9)', borderColor: '#2E527F' }}>
+        <div className="w-[400px] flex-shrink-0 flex flex-col border-l" style={{ background: 'rgba(233, 223, 208, 0.9)', borderColor: '#2E527F' }}>
           <div className="px-5 pt-4 pb-3.5 border-b border-[#B9A88F]">
             <p className="font-extrabold text-[#4B2B1D]">Current sale</p>
           </div>
@@ -562,17 +562,17 @@ export default function PosPage() {
             {cart.length === 0 ? (
               <p className="text-center text-[#9A7E6F] text-sm font-semibold py-10 px-2.5">Tap items from the menu<br />to start this sale</p>
             ) : cart.map((l) => (
-              <div key={l.id} className="flex items-center gap-2.5 py-3 px-1.5 border-b border-[#B9A88F]">
+              <div key={l.id} className="flex items-center gap-2.5 py-3.5 px-1.5 border-b border-[#B9A88F]">
                 <div className="flex-1 min-w-0">
-                  <p className="font-bold text-sm truncate text-[#4B2B1D]">{l.name}</p>
-                  <p className="text-xs text-[#9A7E6F] mt-0.5">{l.category}</p>
+                  <p className="font-bold text-base truncate text-[#4B2B1D]">{l.name}</p>
+                  <p className="text-sm text-[#9A7E6F] mt-0.5">{l.category}</p>
                 </div>
-                <div className="flex items-center gap-0.5 flex-shrink-0">
-                  <button onClick={() => changeQty(l.id, -1)} className="w-7 h-7 rounded-lg bg-white border border-[#B9A88F] font-bold text-[#4B2B1D]">–</button>
-                  <span className="w-5 text-center font-bold tabular-nums text-[#4B2B1D]">{l.qty}</span>
-                  <button onClick={() => changeQty(l.id, 1)} className="w-7 h-7 rounded-lg bg-white border border-[#B9A88F] font-bold text-[#4B2B1D]">+</button>
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  <button onClick={() => changeQty(l.id, -1)} className="w-11 h-11 rounded-lg bg-white border border-[#B9A88F] font-bold text-xl text-[#4B2B1D]">–</button>
+                  <span className="w-7 text-center font-bold text-lg tabular-nums text-[#4B2B1D]">{l.qty}</span>
+                  <button onClick={() => changeQty(l.id, 1)} className="w-11 h-11 rounded-lg bg-white border border-[#B9A88F] font-bold text-xl text-[#4B2B1D]">+</button>
                 </div>
-                <p className="w-14 text-right font-bold tabular-nums text-sm text-[#4B2B1D]">{money(l.price * l.qty)}</p>
+                <p className="w-16 text-right font-bold tabular-nums text-base text-[#4B2B1D]">{money(l.price * l.qty)}</p>
               </div>
             ))}
           </div>
@@ -583,35 +583,35 @@ export default function PosPage() {
                 onChange={(e) => setCustomerName(e.target.value)}
                 disabled={chargeState !== 'idle' && chargeState !== 'error'}
                 placeholder="Name for the order"
-                className="flex-1 min-w-0 rounded-xl border border-[#B9A88F] bg-white px-3 py-2 text-sm font-semibold text-[#4B2B1D] disabled:opacity-60"
+                className="flex-1 min-w-0 rounded-xl border border-[#B9A88F] bg-white px-4 py-3 text-base font-semibold text-[#4B2B1D] disabled:opacity-60"
               />
               <input
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 disabled={chargeState !== 'idle' && chargeState !== 'error'}
                 placeholder="Phone (optional)"
-                className="w-32 flex-shrink-0 rounded-xl border border-[#B9A88F] bg-white px-3 py-2 text-sm font-semibold text-[#4B2B1D] disabled:opacity-60"
+                className="w-36 flex-shrink-0 rounded-xl border border-[#B9A88F] bg-white px-4 py-3 text-base font-semibold text-[#4B2B1D] disabled:opacity-60"
               />
             </div>
-            <div className="flex justify-between text-sm font-semibold text-[#6B4E3D] mb-1">
+            <div className="flex justify-between text-base font-semibold text-[#6B4E3D] mb-1">
               <span>Subtotal</span>
               <span className="tabular-nums">{money(subtotalCents / 100)}</span>
             </div>
-            <div className="flex justify-between text-sm font-semibold text-[#6B4E3D] mb-3">
+            <div className="flex justify-between text-base font-semibold text-[#6B4E3D] mb-3">
               <span>Tax (7%)</span>
               <span className="tabular-nums">{money(taxCents / 100)}</span>
             </div>
-            <div className="flex justify-between items-baseline mb-3.5">
-              <span className="text-[#6B4E3D] font-bold text-sm">TOTAL</span>
-              <span className="font-black text-3xl tabular-nums text-[#4B2B1D]">{money(total)}</span>
+            <div className="flex justify-between items-baseline mb-4">
+              <span className="text-[#6B4E3D] font-bold text-base">TOTAL</span>
+              <span className="font-black text-4xl tabular-nums text-[#4B2B1D]">{money(total)}</span>
             </div>
-            <div className="flex gap-1.5 mb-3">
+            <div className="flex gap-2 mb-3.5">
               {(['card', 'cash'] as const).map((m) => (
                 <button
                   key={m}
                   onClick={() => setPaymentMethod(m)}
                   disabled={chargeState !== 'idle' && chargeState !== 'error'}
-                  className={`flex-1 rounded-xl py-2 text-sm font-bold border-2 disabled:opacity-60 ${paymentMethod === m ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#6B4E3D]'}`}
+                  className={`flex-1 rounded-xl py-3.5 text-base font-bold border-2 disabled:opacity-60 ${paymentMethod === m ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#6B4E3D]'}`}
                 >
                   {m === 'card' ? 'Card' : 'Cash'}
                 </button>
@@ -620,19 +620,19 @@ export default function PosPage() {
             <button
               onClick={charge}
               disabled={cart.length === 0 || (chargeState !== 'idle' && chargeState !== 'error')}
-              className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] disabled:text-[#F7F1E6] text-white font-bold text-lg py-4"
+              className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] disabled:text-[#F7F1E6] text-white font-bold text-xl py-5"
             >
               {cart.length === 0 ? 'Add items to charge' : paymentMethod === 'cash' ? `Record ${money(total)} cash` : `Charge ${money(total)}`}
             </button>
-            {chargeState === 'error' && <p className="text-[#D62F3D] text-xs font-semibold mt-2.5">{chargeMessage}</p>}
-            <button onClick={() => setCart([])} className="w-full text-[#9A7E6F] text-xs font-semibold mt-2">Clear sale</button>
+            {chargeState === 'error' && <p className="text-[#D62F3D] text-sm font-semibold mt-2.5">{chargeMessage}</p>}
+            <button onClick={() => setCart([])} className="w-full text-[#9A7E6F] text-sm font-semibold mt-3 py-2">Clear sale</button>
           </div>
         </div>
       </div>
 
       {variantModalItem && (
         <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={() => setVariantModalItem(null)}>
-          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[340px] max-w-[420px] border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[380px] max-w-[480px] max-h-[88vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
             <p className="font-extrabold text-xl mb-5">{variantModalItem.name}</p>
             <div className="flex flex-col gap-2.5">
               {(variantModalItem.variantPrices || []).map((v) => (
@@ -642,21 +642,21 @@ export default function PosPage() {
                     addToCart(`${variantModalItem.name} (${v.label})`, variantModalItem.productType || '', v.price, variantModalItem.recipeId, variantModalItem.id)
                     setVariantModalItem(null)
                   }}
-                  className="flex items-center justify-between rounded-2xl border-2 border-[#2E527F] px-5 py-3.5 text-[#2E527F] font-bold text-base"
+                  className="flex items-center justify-between rounded-2xl border-2 border-[#2E527F] px-6 py-4 text-[#2E527F] font-bold text-lg"
                 >
                   <span>{v.label}</span>
                   <span>{money(v.price)}</span>
                 </button>
               ))}
             </div>
-            <button onClick={() => setVariantModalItem(null)} className="w-full text-center text-[#9A7E6F] text-sm font-semibold mt-5">Cancel</button>
+            <button onClick={() => setVariantModalItem(null)} className="w-full text-center text-[#9A7E6F] text-base font-semibold mt-5 py-2">Cancel</button>
           </div>
         </div>
       )}
 
       {addonModalItem && (
         <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()); setSelectedIncludedChoice(null) }}>
-          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[340px] max-w-[420px] border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[380px] max-w-[480px] max-h-[88vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
             <p className="font-extrabold text-xl">{addonModalItem.name}</p>
             <p className="font-bold text-[#2E527F] mb-5">{money(addonModalItem.flatPrice || 0)}</p>
 
@@ -672,7 +672,7 @@ export default function PosPage() {
                       <button
                         key={option}
                         onClick={() => setSelectedIncludedChoice(option)}
-                        className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${selected ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
+                        className={`flex items-center justify-between rounded-xl border-2 px-5 py-3.5 font-semibold text-base ${selected ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
                       >
                         <span>{option}</span>
                         <span>{selected ? '✓' : ''}</span>
@@ -693,7 +693,7 @@ export default function PosPage() {
                       <button
                         key={addon.id}
                         onClick={() => toggleAddon(addon.id)}
-                        className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
+                        className={`flex items-center justify-between rounded-xl border-2 px-5 py-3.5 font-semibold text-base ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
                       >
                         <span>{addon.name}</span>
                         <span>+{money(addon.price)}</span>
@@ -710,11 +710,11 @@ export default function PosPage() {
             <button
               onClick={confirmAddonSelection}
               disabled={!!addonModalItem.includedChoice && !selectedIncludedChoice}
-              className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] text-white font-bold text-base py-3 mt-3"
+              className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] text-white font-bold text-xl py-4 mt-3"
             >
               Add to order
             </button>
-            <button onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()); setSelectedIncludedChoice(null) }} className="w-full text-center text-[#9A7E6F] text-sm font-semibold mt-2.5">Cancel</button>
+            <button onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()); setSelectedIncludedChoice(null) }} className="w-full text-center text-[#9A7E6F] text-base font-semibold mt-3 py-2">Cancel</button>
           </div>
         </div>
       )}
@@ -736,13 +736,15 @@ export default function PosPage() {
         // One item's name + its size chips (Regular/Large, or a single
         // unlabeled chip for a flat-priced item) -- shared by every list in
         // this modal so protein/side/individual rows render identically.
+        // Full-width chips (not a cramped row of pills) so each size is a
+        // real, fast touch target on the counter iPad.
         function renderRow(item: CatalogItem, isPicked: (variantLabel: string) => boolean, onPick: (variantLabel: string, price: number) => void, disabledWhole: boolean) {
           const soldOut = item.stockOnHand === 0
           const sizes = itemSizes(item)
           return (
-            <div key={item.id} className={`rounded-xl border-2 px-4 py-2.5 ${(soldOut || disabledWhole) ? 'opacity-45 border-[#B9A88F]' : 'border-[#B9A88F]'}`}>
-              <p className="font-semibold text-sm text-[#4B2B1D] mb-1.5">{item.name}{soldOut ? ' (Sold out)' : ''}</p>
-              <div className="flex gap-2 flex-wrap">
+            <div key={item.id} className={`rounded-2xl border-2 px-5 py-4 ${(soldOut || disabledWhole) ? 'opacity-45 border-[#B9A88F]' : 'border-[#B9A88F]'}`}>
+              <p className="font-bold text-lg text-[#4B2B1D] mb-2.5">{item.name}{soldOut ? ' (Sold out)' : ''}</p>
+              <div className="flex gap-2.5 flex-wrap">
                 {sizes.map((size) => {
                   const picked = isPicked(size.label)
                   return (
@@ -750,7 +752,7 @@ export default function PosPage() {
                       key={size.label || 'default'}
                       disabled={soldOut || disabledWhole}
                       onClick={() => onPick(size.label, size.price)}
-                      className={`rounded-full border-2 px-3 py-1 text-xs font-bold ${picked ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
+                      className={`flex-1 min-w-[130px] rounded-xl border-2 px-4 py-3.5 text-base font-bold ${picked ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
                     >
                       {size.label ? `${size.label} ${money(size.price)}` : money(size.price)}
                     </button>
@@ -763,16 +765,16 @@ export default function PosPage() {
 
         return (
           <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={closePlateBuilder}>
-            <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[360px] max-w-[460px] max-h-[85vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
-              <p className="font-extrabold text-xl mb-1">{plateBuilderMode === 'full' ? 'Full Plate' : plateBuilderMode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
-              <p className="text-xs font-semibold text-[#9A7E6F] mb-5">
+            <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[360px] max-w-[820px] max-h-[88vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
+              <p className="font-extrabold text-2xl mb-1">{plateBuilderMode === 'full' ? 'Full Plate' : plateBuilderMode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
+              <p className="text-sm font-semibold text-[#9A7E6F] mb-5">
                 {plateBuilderMode === 'full' ? 'Pick 1 protein and exactly 3 sides' : plateBuilderMode === 'custom' ? 'Pick anything you want, any amount' : 'Pick one item'}
               </p>
 
               {plateBuilderMode === 'individual' ? (
                 <>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Proteins</p>
-                  <div className="flex flex-col gap-2 mb-4">
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">Proteins</p>
+                  <div className="grid grid-cols-2 gap-3 mb-5">
                     {plateProteins.map((item) =>
                       renderRow(
                         item,
@@ -782,8 +784,8 @@ export default function PosPage() {
                       )
                     )}
                   </div>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Sides</p>
-                  <div className="flex flex-col gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">Sides</p>
+                  <div className="grid grid-cols-2 gap-3">
                     {plateSides.map((item) =>
                       renderRow(
                         item,
@@ -796,10 +798,10 @@ export default function PosPage() {
                 </>
               ) : (
                 <>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">
                     {plateBuilderMode === 'full' ? 'Choice of protein' : `Proteins (${selectedProteinPicks.size} picked, optional)`}
                   </p>
-                  <div className="flex flex-col gap-2 mb-4">
+                  <div className="grid grid-cols-2 gap-3 mb-5">
                     {plateProteins.map((item) =>
                       renderRow(
                         item,
@@ -809,10 +811,10 @@ export default function PosPage() {
                       )
                     )}
                   </div>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">
                     {plateBuilderMode === 'full' ? `Sides (${selectedSidePicks.size}/3)` : `Sides (${selectedSidePicks.size} picked)`}
                   </p>
-                  <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-3">
                     {plateSides.map((item) => {
                       const atFullLimit = plateBuilderMode === 'full' && selectedSidePicks.size >= 3 && !selectedSidePicks.has(item.id)
                       return renderRow(
@@ -826,17 +828,17 @@ export default function PosPage() {
                 </>
               )}
 
-              <div className="flex items-center justify-between mt-5 mb-1 text-sm font-bold text-[#4B2B1D]">
+              <div className="flex items-center justify-between mt-6 mb-2 text-lg font-bold text-[#4B2B1D]">
                 <span>Total</span><span>{money(total)}</span>
               </div>
               <button
                 onClick={() => confirmPlateBuilder(plateProteins, plateSides)}
                 disabled={!valid}
-                className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] text-white font-bold text-base py-3 mt-3"
+                className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] text-white font-bold text-xl py-4 mt-2"
               >
                 Add to order
               </button>
-              <button onClick={closePlateBuilder} className="w-full text-center text-[#9A7E6F] text-sm font-semibold mt-2.5">Cancel</button>
+              <button onClick={closePlateBuilder} className="w-full text-center text-[#9A7E6F] text-base font-semibold mt-3 py-2">Cancel</button>
             </div>
           </div>
         )
