@@ -169,6 +169,34 @@ interface RevenueSummary {
   byMethod: { method: string; count: number; total: number }[]
 }
 
+// One row per real counter POS sale (ticket), fully itemized -- distinct
+// from Transaction above, which is one row per `orders` line and has no
+// item-level detail. See adminFinancials.js's /pos-sales.
+interface PosSaleItem {
+  name: string
+  category: string | null
+  quantity: number
+  price: number
+}
+interface PosSale {
+  ticketId: number | null
+  ticketNumber: number | null
+  customerName: string | null
+  customerPhone: string | null
+  createdAt: string
+  paymentMethod: string | null
+  paymentStatus: string
+  subtotal: number
+  taxCents: number
+  total: number
+  items: PosSaleItem[]
+}
+interface PosSalesSummary {
+  salesCount: number
+  total: number
+  byMethod: { method: string; count: number; total: number }[]
+}
+
 // One row per actual receipt (a Drive scan, manual entry, or screenshot
 // entry) -- as opposed to Expense, which is one row per line item on it.
 interface ReceiptSummary {
@@ -341,6 +369,9 @@ function FinancialsPage() {
   const [collectedCustomerIds, setCollectedCustomerIds] = useState<Set<number>>(new Set())
   const [revenueData, setRevenueData] = useState<{ transactions: Transaction[]; summary: RevenueSummary } | null>(null)
   const [revenueLoading, setRevenueLoading] = useState(true)
+  const [posSalesData, setPosSalesData] = useState<{ sales: PosSale[]; summary: PosSalesSummary } | null>(null)
+  const [posSalesLoading, setPosSalesLoading] = useState(true)
+  const [expandedTickets, setExpandedTickets] = useState<Set<number | string>>(new Set())
 
   const token = localStorage.getItem('token')
   const apiUrl = import.meta.env.VITE_API_BASE_URL
@@ -441,6 +472,20 @@ function FinancialsPage() {
     }
   }
 
+  const fetchPosSales = async (month?: string) => {
+    try {
+      setPosSalesLoading(true)
+      const m = month || selectedMonth
+      const res = await fetch(`${apiUrl}/api/admin/financials/pos-sales?month=${m}`, { headers: { Authorization: `Bearer ${token}` } })
+      const data = await res.json()
+      setPosSalesData(data.data ? { sales: data.data.sales, summary: data.data.summary } : null)
+    } catch (err) {
+      console.error('Error fetching POS sales:', err)
+    } finally {
+      setPosSalesLoading(false)
+    }
+  }
+
   const shiftSelectedMonth = (delta: number) => {
     const [y, m] = selectedMonth.split('-').map((n) => parseInt(n, 10))
     const d = new Date(Date.UTC(y, m - 1 + delta, 1))
@@ -448,6 +493,7 @@ function FinancialsPage() {
     setSelectedMonth(next)
     fetchOverview(next)
     fetchRevenue(next)
+    fetchPosSales(next)
   }
 
   const drillTo = (tab: Tab, label: string) => {
@@ -702,6 +748,7 @@ function FinancialsPage() {
     fetchPendingBalances()
     fetchAutomationRules()
     fetchRevenue()
+    fetchPosSales()
   }, [])
 
   const toggleSection = (section: string) => {
@@ -1490,7 +1537,7 @@ function FinancialsPage() {
         <RefreshCw className="h-3.5 w-3.5" />
         <span>Synced with orders &amp; the expense ledger · {lastSyncedAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>
         <span className="opacity-50">·</span>
-        <button onClick={() => { fetchOverview(); fetchExpenses(); fetchRevenue() }} className="font-bold text-[#2E527F] hover:underline">Refresh now</button>
+        <button onClick={() => { fetchOverview(); fetchExpenses(); fetchRevenue(); fetchPosSales() }} className="font-bold text-[#2E527F] hover:underline">Refresh now</button>
       </div>
 
       <div className="flex gap-1 border-b border-[#2E527F]">
@@ -1850,6 +1897,76 @@ function FinancialsPage() {
                       </div>
                     )
                   })()
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-[#2E527F] bg-[rgba(251,247,240,0.9)] p-6">
+                <div className="mb-3">
+                  <h3 className="text-base font-extrabold text-[#4B2B1D]">POS sales — {monthLong(selectedMonth)}</h3>
+                  <p className="text-xs text-[#2E527F]">Every counter sale this month, one row per ticket, fully itemized</p>
+                </div>
+                {posSalesLoading ? (
+                  <p className="text-sm text-[#2E527F]">Loading…</p>
+                ) : !posSalesData || posSalesData.sales.length === 0 ? (
+                  <p className="text-sm text-[#2E527F]">No counter sales this month.</p>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap gap-4 mb-4 text-xs font-semibold text-[#4B2B1D]">
+                      <span>{posSalesData.summary.salesCount} sales</span>
+                      <span className="font-extrabold">${posSalesData.summary.total.toLocaleString('en-US', { maximumFractionDigits: 2 })} total</span>
+                      {posSalesData.summary.byMethod.map((m) => (
+                        <span key={m.method} className="capitalize text-[#755B4C]">{m.method}: {m.count} (${m.total.toLocaleString('en-US', { maximumFractionDigits: 2 })})</span>
+                      ))}
+                    </div>
+                    <div className="rounded-lg border border-[#2E527F] divide-y divide-[#2E527F]">
+                      <div className="flex items-center gap-3 px-3 py-2 bg-[rgba(251,247,240,0.9)] text-xs font-bold text-[#4B2B1D]">
+                        <span className="w-16">Ticket</span>
+                        <span className="flex-1">Customer</span>
+                        <span className="w-28">Date</span>
+                        <span className="w-20">Method</span>
+                        <span className="w-24 text-right">Total</span>
+                      </div>
+                      {posSalesData.sales.map((sale) => {
+                        const key = sale.ticketId ?? `${sale.createdAt}-${sale.items[0]?.name}`
+                        const expanded = expandedTickets.has(key)
+                        return (
+                          <div key={key}>
+                            <button
+                              onClick={() => setExpandedTickets((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next })}
+                              className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-[rgba(251,247,240,0.9)] text-left"
+                            >
+                              {expanded ? <ChevronUp className="h-3.5 w-3.5 text-[#2E527F] flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 text-[#2E527F] flex-shrink-0" />}
+                              <span className="w-12 font-bold text-[#4B2B1D]">{sale.ticketNumber != null ? `#${sale.ticketNumber}` : '—'}</span>
+                              <span className="flex-1 font-semibold text-[#4B2B1D] truncate">{sale.customerName || 'Walk-in'}</span>
+                              <span className="w-28 text-xs text-[#755B4C]">{new Date(sale.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                              <span className="w-20 text-xs capitalize text-[#755B4C]">{sale.paymentMethod || '—'}</span>
+                              <span className="w-24 text-right font-bold text-[#4B2B1D]">${sale.total.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
+                            </button>
+                            {expanded && (
+                              <div className="bg-[rgba(251,247,240,0.9)] px-3 py-2 pl-12">
+                                <table className="w-full text-xs">
+                                  <tbody>
+                                    {sale.items.map((item, idx) => (
+                                      <tr key={idx} className="border-b border-[#F0EAE0] last:border-0">
+                                        <td className="py-1.5 pr-3 text-[#4B2B1D]">{item.name}</td>
+                                        <td className="py-1.5 pr-3 text-[#755B4C]">{item.category || '—'}</td>
+                                        <td className="py-1.5 pr-3 text-right text-[#755B4C]">x{item.quantity}</td>
+                                        <td className="py-1.5 text-right font-bold text-[#4B2B1D]">${item.price.toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
+                                      </tr>
+                                    ))}
+                                    <tr>
+                                      <td colSpan={3} className="py-1.5 pr-3 text-right text-[#755B4C]">Tax</td>
+                                      <td className="py-1.5 text-right font-bold text-[#4B2B1D]">${(sale.taxCents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
+                                    </tr>
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </>
                 )}
               </div>
             </>
