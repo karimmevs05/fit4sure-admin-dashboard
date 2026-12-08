@@ -93,9 +93,13 @@ export default function PosPage() {
   const [selectedAddonIds, setSelectedAddonIds] = useState<Set<number>>(new Set())
   const [selectedIncludedChoice, setSelectedIncludedChoice] = useState<string | null>(null)
   const [plateBuilderMode, setPlateBuilderMode] = useState<PlateBuilderMode | null>(null)
-  const [selectedProteinId, setSelectedProteinId] = useState<number | null>(null)
-  const [selectedSideIds, setSelectedSideIds] = useState<Set<number>>(new Set())
-  const [selectedIndividualId, setSelectedIndividualId] = useState<number | null>(null)
+  // Keyed by counter_product id -> which size variant was picked for it.
+  // Full Plate keeps this at size <=1 (radio behavior); Custom Plate lets
+  // it grow freely (checkbox behavior) -- "no protein restriction" means
+  // Custom Plate doesn't require exactly 1 protein the way Full Plate does.
+  const [selectedProteinPicks, setSelectedProteinPicks] = useState<Map<number, { variantLabel: string; price: number }>>(new Map())
+  const [selectedSidePicks, setSelectedSidePicks] = useState<Map<number, { variantLabel: string; price: number }>>(new Map())
+  const [selectedIndividualPick, setSelectedIndividualPick] = useState<{ id: number; variantLabel: string; price: number } | null>(null)
   const [cart, setCart] = useState<CartLine[]>([])
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
@@ -188,19 +192,47 @@ export default function PosPage() {
     })
   }
 
-  function toggleSide(id: number) {
-    setSelectedSideIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id); else next.add(id)
+  // Every protein/side is sellable by size (Regular/Large, 1.8x) via the
+  // same counter_product_variants system whole dishes use -- falls back to
+  // a single unlabeled "size" for a flat-priced item so the picker code
+  // below never needs to branch on pricingMode.
+  function itemSizes(item: CatalogItem): { label: string; price: number }[] {
+    if (item.pricingMode === 'variant') return item.variantPrices || []
+    return [{ label: '', price: item.flatPrice || 0 }]
+  }
+
+  // Full Plate keeps protein selection at radio behavior (exactly one);
+  // Custom Plate has no protein requirement at all, so it's a free toggle
+  // the same as sides already are.
+  function pickProtein(itemId: number, variantLabel: string, price: number) {
+    if (plateBuilderMode === 'full') {
+      setSelectedProteinPicks(new Map([[itemId, { variantLabel, price }]]))
+      return
+    }
+    setSelectedProteinPicks((prev) => {
+      const next = new Map(prev)
+      const existing = next.get(itemId)
+      if (existing && existing.variantLabel === variantLabel) next.delete(itemId)
+      else next.set(itemId, { variantLabel, price })
+      return next
+    })
+  }
+
+  function pickSide(itemId: number, variantLabel: string, price: number) {
+    setSelectedSidePicks((prev) => {
+      const next = new Map(prev)
+      const existing = next.get(itemId)
+      if (existing && existing.variantLabel === variantLabel) next.delete(itemId)
+      else next.set(itemId, { variantLabel, price })
       return next
     })
   }
 
   function closePlateBuilder() {
     setPlateBuilderMode(null)
-    setSelectedProteinId(null)
-    setSelectedSideIds(new Set())
-    setSelectedIndividualId(null)
+    setSelectedProteinPicks(new Map())
+    setSelectedSidePicks(new Map())
+    setSelectedIndividualPick(null)
   }
 
   // Each picked protein/side becomes its own cart line (own tax, own real
@@ -210,17 +242,23 @@ export default function PosPage() {
   function confirmPlateBuilder(proteins: CatalogItem[], sides: CatalogItem[]) {
     const categoryLabel = plateBuilderMode === 'full' ? 'Full Plate' : plateBuilderMode === 'custom' ? 'Custom Plate' : 'Individual Item'
     if (plateBuilderMode === 'individual') {
-      const item = [...proteins, ...sides].find((i) => i.id === selectedIndividualId)
+      if (!selectedIndividualPick) return
+      const item = [...proteins, ...sides].find((i) => i.id === selectedIndividualPick.id)
       if (!item) return
-      addToCart(item.name, categoryLabel, item.flatPrice || 0, item.recipeId, item.id)
+      const name = selectedIndividualPick.variantLabel ? `${item.name} (${selectedIndividualPick.variantLabel})` : item.name
+      addToCart(name, categoryLabel, selectedIndividualPick.price, item.recipeId, item.id)
     } else {
-      const protein = proteins.find((i) => i.id === selectedProteinId)
-      if (!protein) return
-      addToCart(protein.name, categoryLabel, protein.flatPrice || 0, protein.recipeId, protein.id)
-      for (const side of sides) {
-        if (selectedSideIds.has(side.id)) {
-          addToCart(side.name, categoryLabel, side.flatPrice || 0, side.recipeId, side.id)
-        }
+      for (const [itemId, pick] of selectedProteinPicks) {
+        const item = proteins.find((i) => i.id === itemId)
+        if (!item) continue
+        const name = pick.variantLabel ? `${item.name} (${pick.variantLabel})` : item.name
+        addToCart(name, categoryLabel, pick.price, item.recipeId, item.id)
+      }
+      for (const [itemId, pick] of selectedSidePicks) {
+        const item = sides.find((i) => i.id === itemId)
+        if (!item) continue
+        const name = pick.variantLabel ? `${item.name} (${pick.variantLabel})` : item.name
+        addToCart(name, categoryLabel, pick.price, item.recipeId, item.id)
       }
     }
     closePlateBuilder()
@@ -401,7 +439,7 @@ export default function PosPage() {
                       >
                         <p className="font-extrabold text-[#2E527F]">{mode === 'full' ? 'Full Plate' : mode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
                         <p className="text-xs font-semibold text-[#9A7E6F] mt-1">
-                          {mode === 'full' ? '1 protein + 3 sides' : mode === 'custom' ? '1 protein + any sides' : 'One item alone'}
+                          {mode === 'full' ? '1 protein + 3 sides' : mode === 'custom' ? 'Pick anything, any amount' : 'One item alone'}
                         </p>
                       </button>
                     ))}
@@ -675,78 +713,106 @@ export default function PosPage() {
       )}
 
       {plateBuilderMode && (() => {
-        const sideCountValid = plateBuilderMode === 'full' ? selectedSideIds.size === 3 : plateBuilderMode === 'custom' ? selectedSideIds.size >= 1 : true
-        const valid = plateBuilderMode === 'individual' ? selectedIndividualId != null : selectedProteinId != null && sideCountValid
+        const sideCountValid = plateBuilderMode === 'full' ? selectedSidePicks.size === 3 : plateBuilderMode === 'custom' ? true : true
+        const proteinValid = plateBuilderMode === 'full' ? selectedProteinPicks.size === 1 : true
+        const valid =
+          plateBuilderMode === 'individual'
+            ? selectedIndividualPick != null
+            : plateBuilderMode === 'custom'
+              ? selectedProteinPicks.size + selectedSidePicks.size >= 1
+              : proteinValid && sideCountValid
         const total =
           plateBuilderMode === 'individual'
-            ? [...plateProteins, ...plateSides].find((i) => i.id === selectedIndividualId)?.flatPrice || 0
-            : (plateProteins.find((i) => i.id === selectedProteinId)?.flatPrice || 0) +
-              plateSides.filter((s) => selectedSideIds.has(s.id)).reduce((sum, s) => sum + (s.flatPrice || 0), 0)
+            ? selectedIndividualPick?.price || 0
+            : [...selectedProteinPicks.values(), ...selectedSidePicks.values()].reduce((sum, p) => sum + p.price, 0)
+
+        // One item's name + its size chips (Regular/Large, or a single
+        // unlabeled chip for a flat-priced item) -- shared by every list in
+        // this modal so protein/side/individual rows render identically.
+        function renderRow(item: CatalogItem, isPicked: (variantLabel: string) => boolean, onPick: (variantLabel: string, price: number) => void, disabledWhole: boolean) {
+          const soldOut = item.stockOnHand === 0
+          const sizes = itemSizes(item)
+          return (
+            <div key={item.id} className={`rounded-xl border-2 px-4 py-2.5 ${(soldOut || disabledWhole) ? 'opacity-45 border-[#B9A88F]' : 'border-[#B9A88F]'}`}>
+              <p className="font-semibold text-sm text-[#4B2B1D] mb-1.5">{item.name}{soldOut ? ' (Sold out)' : ''}</p>
+              <div className="flex gap-2 flex-wrap">
+                {sizes.map((size) => {
+                  const picked = isPicked(size.label)
+                  return (
+                    <button
+                      key={size.label || 'default'}
+                      disabled={soldOut || disabledWhole}
+                      onClick={() => onPick(size.label, size.price)}
+                      className={`rounded-full border-2 px-3 py-1 text-xs font-bold ${picked ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
+                    >
+                      {size.label ? `${size.label} ${money(size.price)}` : money(size.price)}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        }
+
         return (
           <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={closePlateBuilder}>
             <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[360px] max-w-[460px] max-h-[85vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
               <p className="font-extrabold text-xl mb-1">{plateBuilderMode === 'full' ? 'Full Plate' : plateBuilderMode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
               <p className="text-xs font-semibold text-[#9A7E6F] mb-5">
-                {plateBuilderMode === 'full' ? 'Pick 1 protein and exactly 3 sides' : plateBuilderMode === 'custom' ? 'Pick 1 protein and at least 1 side' : 'Pick one item'}
+                {plateBuilderMode === 'full' ? 'Pick 1 protein and exactly 3 sides' : plateBuilderMode === 'custom' ? 'Pick anything you want, any amount' : 'Pick one item'}
               </p>
 
               {plateBuilderMode === 'individual' ? (
                 <>
                   <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Proteins</p>
                   <div className="flex flex-col gap-2 mb-4">
-                    {plateProteins.map((item) => {
-                      const soldOut = item.stockOnHand === 0
-                      const selected = selectedIndividualId === item.id
-                      return (
-                        <button key={item.id} disabled={soldOut} onClick={() => setSelectedIndividualId(item.id)}
-                          className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${soldOut ? 'opacity-45' : ''} ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}>
-                          <span>{item.name}{soldOut ? ' (Sold out)' : ''}</span><span>{money(item.flatPrice || 0)}</span>
-                        </button>
+                    {plateProteins.map((item) =>
+                      renderRow(
+                        item,
+                        (label) => selectedIndividualPick?.id === item.id && selectedIndividualPick?.variantLabel === label,
+                        (variantLabel, price) => setSelectedIndividualPick({ id: item.id, variantLabel, price }),
+                        false
                       )
-                    })}
+                    )}
                   </div>
                   <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Sides</p>
                   <div className="flex flex-col gap-2">
-                    {plateSides.map((item) => {
-                      const soldOut = item.stockOnHand === 0
-                      const selected = selectedIndividualId === item.id
-                      return (
-                        <button key={item.id} disabled={soldOut} onClick={() => setSelectedIndividualId(item.id)}
-                          className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${soldOut ? 'opacity-45' : ''} ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}>
-                          <span>{item.name}{soldOut ? ' (Sold out)' : ''}</span><span>{money(item.flatPrice || 0)}</span>
-                        </button>
+                    {plateSides.map((item) =>
+                      renderRow(
+                        item,
+                        (label) => selectedIndividualPick?.id === item.id && selectedIndividualPick?.variantLabel === label,
+                        (variantLabel, price) => setSelectedIndividualPick({ id: item.id, variantLabel, price }),
+                        false
                       )
-                    })}
+                    )}
                   </div>
                 </>
               ) : (
                 <>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Choice of protein</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">
+                    {plateBuilderMode === 'full' ? 'Choice of protein' : `Proteins (${selectedProteinPicks.size} picked, optional)`}
+                  </p>
                   <div className="flex flex-col gap-2 mb-4">
-                    {plateProteins.map((item) => {
-                      const soldOut = item.stockOnHand === 0
-                      const selected = selectedProteinId === item.id
-                      return (
-                        <button key={item.id} disabled={soldOut} onClick={() => setSelectedProteinId(item.id)}
-                          className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${soldOut ? 'opacity-45' : ''} ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}>
-                          <span>{item.name}{soldOut ? ' (Sold out)' : ''}</span><span>{money(item.flatPrice || 0)}</span>
-                        </button>
+                    {plateProteins.map((item) =>
+                      renderRow(
+                        item,
+                        (label) => selectedProteinPicks.get(item.id)?.variantLabel === label,
+                        (variantLabel, price) => pickProtein(item.id, variantLabel, price),
+                        false
                       )
-                    })}
+                    )}
                   </div>
                   <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">
-                    {plateBuilderMode === 'full' ? `Sides (${selectedSideIds.size}/3)` : `Sides (${selectedSideIds.size} picked)`}
+                    {plateBuilderMode === 'full' ? `Sides (${selectedSidePicks.size}/3)` : `Sides (${selectedSidePicks.size} picked)`}
                   </p>
                   <div className="flex flex-col gap-2">
                     {plateSides.map((item) => {
-                      const soldOut = item.stockOnHand === 0
-                      const selected = selectedSideIds.has(item.id)
-                      const atFullLimit = plateBuilderMode === 'full' && selectedSideIds.size >= 3 && !selected
-                      return (
-                        <button key={item.id} disabled={soldOut || atFullLimit} onClick={() => toggleSide(item.id)}
-                          className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${(soldOut || atFullLimit) ? 'opacity-45' : ''} ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}>
-                          <span>{item.name}{soldOut ? ' (Sold out)' : ''}</span><span>{money(item.flatPrice || 0)}</span>
-                        </button>
+                      const atFullLimit = plateBuilderMode === 'full' && selectedSidePicks.size >= 3 && !selectedSidePicks.has(item.id)
+                      return renderRow(
+                        item,
+                        (label) => selectedSidePicks.get(item.id)?.variantLabel === label,
+                        (variantLabel, price) => pickSide(item.id, variantLabel, price),
+                        atFullLimit
                       )
                     })}
                   </div>
