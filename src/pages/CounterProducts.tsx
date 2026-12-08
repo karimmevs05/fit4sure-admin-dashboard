@@ -48,6 +48,7 @@ type CounterProduct = {
   daypart: 'breakfast' | 'lunch' | 'all'
   active: boolean
   sort_order: number
+  tagline: string | null
 }
 
 const SECTIONS: { key: CounterProduct['section']; label: string }[] = [
@@ -162,6 +163,22 @@ export default function CounterProductsPage() {
     }
   }
 
+  // Short, subtle selling-point line shown under the price on the public
+  // /order page -- staff-written, optional. Saved on blur, not per
+  // keystroke, same as the rest of this page's inline edits.
+  async function updateTagline(item: CounterProduct, tagline: string) {
+    const prev = items
+    const trimmed = tagline.trim() || null
+    if (trimmed === item.tagline) return
+    setItems(items.map((i) => (i.id === item.id ? { ...i, tagline: trimmed } : i)))
+    try {
+      await axios.put(`${apiUrl()}/api/admin/counter-products/${item.id}`, { tagline: trimmed }, authConfig())
+    } catch (err) {
+      console.error('Error updating tagline:', err)
+      setItems(prev)
+    }
+  }
+
   async function createItem(section: CounterProduct['section'], form: {
     name: string
     pricingMode: 'flat' | 'format' | 'variant'
@@ -267,7 +284,7 @@ export default function CounterProductsPage() {
               sectionItems.length === 0 ? (
                 <p className="text-sm text-[#9A7E6F] italic">No products yet — add the real ones above.</p>
               ) : (
-                <ItemList items={sectionItems} isHotCase onToggle={toggleActive} onDaypart={updateDaypart} onLabel={setLabelTarget} choiceGroups={choiceGroups} onIncludedChoiceGroup={setIncludedChoiceGroup} />
+                <ItemList items={sectionItems} isHotCase onToggle={toggleActive} onDaypart={updateDaypart} onLabel={setLabelTarget} choiceGroups={choiceGroups} onIncludedChoiceGroup={setIncludedChoiceGroup} onTagline={updateTagline} />
               )
             ) : (
               productTypes.map((pt) => {
@@ -278,7 +295,7 @@ export default function CounterProductsPage() {
                     {typeItems.length === 0 ? (
                       <p className="text-sm text-[#C9B49A] italic">No products yet</p>
                     ) : (
-                      <ItemList items={typeItems} isHotCase={false} onToggle={toggleActive} onDaypart={updateDaypart} onLabel={setLabelTarget} choiceGroups={choiceGroups} onIncludedChoiceGroup={setIncludedChoiceGroup} />
+                      <ItemList items={typeItems} isHotCase={false} onToggle={toggleActive} onDaypart={updateDaypart} onLabel={setLabelTarget} choiceGroups={choiceGroups} onIncludedChoiceGroup={setIncludedChoiceGroup} onTagline={updateTagline} />
                     )}
                   </div>
                 )
@@ -433,7 +450,7 @@ function ChoiceGroupManager({
 }
 
 function ItemList({
-  items, isHotCase, onToggle, onDaypart, onLabel, choiceGroups, onIncludedChoiceGroup,
+  items, isHotCase, onToggle, onDaypart, onLabel, choiceGroups, onIncludedChoiceGroup, onTagline,
 }: {
   items: CounterProduct[]
   isHotCase: boolean
@@ -442,6 +459,7 @@ function ItemList({
   onLabel: (target: { recipeId: number; category: string }) => void
   choiceGroups: ChoiceGroup[]
   onIncludedChoiceGroup: (item: CounterProduct, groupId: number | null) => void
+  onTagline: (item: CounterProduct, tagline: string) => void
 }) {
   return (
     <div className="rounded-2xl border border-[#E4C9A1] overflow-hidden">
@@ -460,6 +478,13 @@ function ItemList({
                   : `Flat price · $${((item.flat_price_cents || 0) / 100).toFixed(2)}${item.recipe_name ? ` · linked to ${item.recipe_name}` : ''}`}
               {item.portion_size_label && ` · ${item.portion_size_label}`}
             </p>
+            <input
+              key={item.id}
+              defaultValue={item.tagline || ''}
+              onBlur={(e) => onTagline(item, e.target.value)}
+              placeholder={'Selling-point line for /order (optional) — e.g. "Hand-breaded, fried to order"'}
+              className="mt-1 w-full text-xs text-[#6B4E3D] italic border border-transparent hover:border-[#E4C9A1] focus:border-[#B9A88F] focus:not-italic rounded px-1.5 py-0.5 -mx-1.5 bg-transparent focus:bg-white outline-none"
+            />
           </div>
 
           {isHotCase && (

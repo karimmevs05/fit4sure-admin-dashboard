@@ -27,6 +27,7 @@ type CatalogItem = {
   includedChoice: { groupName: string; options: string[] } | null
   stockOnHand: number | null
   plateRole: 'protein' | 'side' | null
+  tagline: string | null
 }
 
 type PlateBuilderMode = 'full' | 'custom' | 'individual'
@@ -288,13 +289,20 @@ export default function CustomerOrderPage() {
   // Shots" category placeholder created in admin before it had real SKUs)
   // are not real, sellable items -- never let a customer add a $0 line to
   // a real paid order.
-  // Snack-type items (e.g. "Crispy hashbrown") are pulled out of the flat
-  // list and shown instead inside the Sides & Snacks group below, grouped
-  // with the plate-builder's side items -- the same side items Build Your
-  // Own Plate uses, now also buyable a la carte, one tap each.
-  const snackItems = visibleItems.filter((i) => !i.plateRole && i.productType === 'Snacks' && !(i.pricingMode === 'flat' && (i.flatPrice ?? 0) <= 0))
+  // Snack-type items ("Crispy hashbrown", "Mediterranean Dips") are pulled
+  // out of the flat list and shown instead inside the Sides & Snacks group
+  // below, grouped with the plate-builder's side items -- the same side
+  // items Build Your Own Plate uses, now also buyable a la carte, one tap
+  // each.
+  const SNACK_PRODUCT_TYPES = ['Snacks', 'Dips']
+  const snackItems = visibleItems.filter((i) => !i.plateRole && i.productType != null && SNACK_PRODUCT_TYPES.includes(i.productType) && !(i.pricingMode === 'flat' && (i.flatPrice ?? 0) <= 0))
   const sidesAndSnacksItems = [...plateSides, ...snackItems]
-  const wholeDishItems = visibleItems.filter((i) => !i.plateRole && i.productType !== 'Snacks' && !(i.pricingMode === 'flat' && (i.flatPrice ?? 0) <= 0))
+  // "Italian Meatballs & Pasta" is the same dish as the Build Your Own
+  // Plate protein "Italian Meatballs in Red Sauce" (both recipe_id 168),
+  // just listed as a separate pre-made combo -- hidden here since it's
+  // redundant with picking that protein + a pasta side.
+  const HIDDEN_REDUNDANT_NAMES = ['Italian Meatballs & Pasta']
+  const wholeDishItems = visibleItems.filter((i) => !i.plateRole && !(i.productType != null && SNACK_PRODUCT_TYPES.includes(i.productType)) && !HIDDEN_REDUNDANT_NAMES.includes(i.name) && !(i.pricingMode === 'flat' && (i.flatPrice ?? 0) <= 0))
 
   const cheapestProtein = plateProteins.length > 0 ? Math.min(...plateProteins.flatMap((p) => itemSizes(p).map((s) => s.price))) : 0
   const cheapestSide = plateSides.length > 0 ? Math.min(...plateSides.flatMap((s) => itemSizes(s).map((sz) => sz.price))) : 0
@@ -621,6 +629,9 @@ export default function CustomerOrderPage() {
                       >
                         <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`block font-extrabold uppercase tracking-wide text-[22px] leading-tight ${justAddedId === item.id ? 'text-[#3E7A4C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'text-white' : 'text-[#0c3f69]'}`}>{item.name}</span>
                         <span className={`block font-bold text-sm mt-0.5 ${justAddedId === item.id ? 'text-[#3E7A4C]' : soldOut ? 'text-[#B3443C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'text-white' : 'text-[#0c3f69]'}`}>{justAddedId === item.id ? 'Added ✓' : priceLabel}</span>
+                        {item.tagline && (
+                          <span className={`block text-xs font-medium mt-0.5 ${(isFormatOpen || isVariantOpen || isFlatOpen) && justAddedId !== item.id ? 'text-white/80' : 'text-[#6B5842]'}`}>{item.tagline}</span>
+                        )}
                       </button>
 
                       {isFormatOpen && (
