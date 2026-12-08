@@ -85,6 +85,7 @@ export default function CustomerOrderPage() {
   const [selectedAddonIds, setSelectedAddonIds] = useState<Set<number>>(new Set())
   const [selectedIncludedChoice, setSelectedIncludedChoice] = useState<string | null>(null)
   const [buildPlateOpen, setBuildPlateOpen] = useState(false)
+  const [sidesSnacksOpen, setSidesSnacksOpen] = useState(false)
   const [plateBuilderMode, setPlateBuilderMode] = useState<PlateBuilderMode>('full')
   const [selectedProteinPicks, setSelectedProteinPicks] = useState<Map<number, { variantLabel: string; price: number }>>(new Map())
   const [selectedSidePicks, setSelectedSidePicks] = useState<Map<number, { variantLabel: string; price: number }>>(new Map())
@@ -287,11 +288,18 @@ export default function CustomerOrderPage() {
   // Shots" category placeholder created in admin before it had real SKUs)
   // are not real, sellable items -- never let a customer add a $0 line to
   // a real paid order.
-  const wholeDishItems = visibleItems.filter((i) => !i.plateRole && !(i.pricingMode === 'flat' && (i.flatPrice ?? 0) <= 0))
+  // Snack-type items (e.g. "Crispy hashbrown") are pulled out of the flat
+  // list and shown instead inside the Sides & Snacks group below, grouped
+  // with the plate-builder's side items -- the same side items Build Your
+  // Own Plate uses, now also buyable a la carte, one tap each.
+  const snackItems = visibleItems.filter((i) => !i.plateRole && i.productType === 'Snacks' && !(i.pricingMode === 'flat' && (i.flatPrice ?? 0) <= 0))
+  const sidesAndSnacksItems = [...plateSides, ...snackItems]
+  const wholeDishItems = visibleItems.filter((i) => !i.plateRole && i.productType !== 'Snacks' && !(i.pricingMode === 'flat' && (i.flatPrice ?? 0) <= 0))
 
   const cheapestProtein = plateProteins.length > 0 ? Math.min(...plateProteins.flatMap((p) => itemSizes(p).map((s) => s.price))) : 0
   const cheapestSide = plateSides.length > 0 ? Math.min(...plateSides.flatMap((s) => itemSizes(s).map((sz) => sz.price))) : 0
   const buildPlateFromPrice = cheapestProtein + cheapestSide * 3
+  const sidesSnacksFromPrice = sidesAndSnacksItems.length > 0 ? Math.min(...sidesAndSnacksItems.flatMap((i) => itemSizes(i).map((s) => s.price))) : 0
 
   const cartItemCount = cart.reduce((sum, l) => sum + l.qty, 0)
 
@@ -322,6 +330,37 @@ export default function CustomerOrderPage() {
               </button>
             )
           })}
+        </div>
+      </div>
+    )
+  }
+
+  // Sides & Snacks: unlike the plate builder's pick-then-confirm flow, each
+  // size here adds straight to the cart on tap (a la carte, one at a time)
+  // -- the same catalog rows Build Your Own Plate uses for its sides, now
+  // also directly purchasable on their own.
+  function renderDirectAddRow(item: CatalogItem) {
+    const soldOut = item.stockOnHand === 0
+    const sizes = itemSizes(item)
+    const justAdded = justAddedId === item.id
+    return (
+      <div key={item.id} className={`rounded-xl border-2 px-3.5 py-3 transition-colors ${justAdded ? 'border-[#3E7A4C] bg-[#DCEFE0]' : 'border-[#365988]'} ${soldOut ? 'opacity-45' : ''}`}>
+        <p style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`font-bold text-[20px] tracking-wide mb-2 ${justAdded ? 'text-[#3E7A4C]' : 'text-[#0c3f69]'}`}>{item.name}{soldOut ? ' (Sold out)' : ''}</p>
+        <div className="flex gap-2 flex-wrap">
+          {sizes.map((size) => (
+            <button
+              key={size.label || 'default'}
+              disabled={soldOut}
+              onClick={() => {
+                addToCart(size.label ? `${item.name} (${size.label})` : item.name, item.productType || '', size.price, item.recipeId, item.id, null, size.label || null)
+                setJustAddedId(item.id)
+                setTimeout(() => setJustAddedId((cur) => (cur === item.id ? null : cur)), 650)
+              }}
+              className="flex-1 min-w-[110px] rounded-lg border-2 border-[#365988] bg-[#c5daec] text-[#0c3f69] px-3 py-2.5 text-sm font-bold active:scale-[0.97] transition-transform"
+            >
+              {size.label ? `${size.label} ${money(size.price)}` : money(size.price)}
+            </button>
+          ))}
         </div>
       </div>
     )
@@ -398,7 +437,7 @@ export default function CustomerOrderPage() {
               <button
                 key={t.key}
                 onClick={() => setActiveTab(t.key)}
-                className={`flex-1 font-semibold text-[18px] px-2 py-2.5 rounded-full text-center border-[1.5px] border-[#365988] ${activeTab === t.key ? 'bg-[#3f5978] text-white' : 'bg-[#FBF5EA] text-[#3e5a77]'}`}
+                className={`flex-1 font-semibold text-[18px] px-2 py-2.5 rounded-full text-center border-[1.5px] border-[#365988] active:scale-[0.97] transition-transform ${activeTab === t.key ? 'bg-[#3f5978] text-white' : 'bg-[#FBF5EA] text-[#3e5a77]'}`}
               >
                 {t.label}
               </button>
@@ -411,7 +450,7 @@ export default function CustomerOrderPage() {
                 <button
                   key={dp}
                   onClick={() => setActiveDaypart(dp)}
-                  className={`flex-1 text-[18px] font-semibold py-2.5 rounded-full border-[1.5px] border-[#365988] ${activeDaypart === dp ? 'bg-[#3f5978] text-white' : 'text-[#3e5a77]'}`}
+                  className={`flex-1 text-[18px] font-semibold py-2.5 rounded-full border-[1.5px] border-[#365988] active:scale-[0.97] transition-transform ${activeDaypart === dp ? 'bg-[#3f5978] text-white' : 'text-[#3e5a77]'}`}
                 >
                   {dp === 'breakfast' ? 'Breakfast' : 'Lunch'}
                 </button>
@@ -426,7 +465,7 @@ export default function CustomerOrderPage() {
                   <div>
                     <button
                       onClick={() => (buildPlateOpen ? closePlateBuilder() : (setBuildPlateOpen(true), setPlateBuilderMode('full'), resetPlateBuilderPicks()))}
-                      className={`w-full rounded-full border-2 border-[#365988] px-5 py-4 text-center ${buildPlateOpen ? 'bg-[#3f5978]' : 'bg-[#c5daec]'}`}
+                      className={`w-full rounded-full border-2 border-[#365988] px-5 py-4 text-center active:scale-[0.97] transition-transform ${buildPlateOpen ? 'bg-[#3f5978]' : 'bg-[#c5daec]'}`}
                     >
                       <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`block font-extrabold uppercase tracking-wide text-[22px] leading-tight ${buildPlateOpen ? 'text-white' : 'text-[#0c3f69]'}`}>Build Your Own Plate</span>
                       <span className={`block font-bold text-sm mt-0.5 ${buildPlateOpen ? 'text-white' : 'text-[#0c3f69]'}`}>From {money(buildPlateFromPrice)}</span>
@@ -521,6 +560,27 @@ export default function CustomerOrderPage() {
                   </div>
                 )}
 
+                {sidesAndSnacksItems.length > 0 && (
+                  <div>
+                    <button
+                      onClick={() => setSidesSnacksOpen((o) => !o)}
+                      className={`w-full rounded-full border-2 border-[#365988] px-5 py-4 text-center active:scale-[0.97] transition-transform ${sidesSnacksOpen ? 'bg-[#3f5978]' : 'bg-[#c5daec]'}`}
+                    >
+                      <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`block font-extrabold uppercase tracking-wide text-[22px] leading-tight ${sidesSnacksOpen ? 'text-white' : 'text-[#0c3f69]'}`}>Sides & Snacks</span>
+                      <span className={`block font-bold text-sm mt-0.5 ${sidesSnacksOpen ? 'text-white' : 'text-[#0c3f69]'}`}>From {money(sidesSnacksFromPrice)}</span>
+                    </button>
+
+                    {sidesSnacksOpen && (
+                      <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3.5">
+                        <p className="text-xs font-semibold text-[#6B5842] mb-3">Tap a size to add it to your order.</p>
+                        <div className="flex flex-col gap-2">
+                          {sidesAndSnacksItems.map((item) => renderDirectAddRow(item))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {wholeDishItems.length === 0 && plateProteins.length === 0 && plateSides.length === 0 && <p className="text-sm italic text-[#3d2c22] text-center py-4">No {activeDaypart} items right now.</p>}
 
                 {wholeDishItems.map((item) => {
@@ -557,7 +617,7 @@ export default function CustomerOrderPage() {
                             setExpandedId(expandedId === item.id ? null : item.id)
                           }
                         }}
-                        className={`w-full rounded-full border-2 px-5 py-4 text-center transition-colors ${justAddedId === item.id ? 'bg-[#DCEFE0] border-[#3E7A4C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'bg-[#3f5978] border-[#365988]' : 'bg-[#c5daec] border-[#365988]'} ${soldOut ? 'opacity-50' : ''}`}
+                        className={`w-full rounded-full border-2 px-5 py-4 text-center transition-colors active:scale-[0.97] ${justAddedId === item.id ? 'bg-[#DCEFE0] border-[#3E7A4C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'bg-[#3f5978] border-[#365988]' : 'bg-[#c5daec] border-[#365988]'} ${soldOut ? 'opacity-50' : ''}`}
                       >
                         <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`block font-extrabold uppercase tracking-wide text-[22px] leading-tight ${justAddedId === item.id ? 'text-[#3E7A4C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'text-white' : 'text-[#0c3f69]'}`}>{item.name}</span>
                         <span className={`block font-bold text-sm mt-0.5 ${justAddedId === item.id ? 'text-[#3E7A4C]' : soldOut ? 'text-[#B3443C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'text-white' : 'text-[#0c3f69]'}`}>{justAddedId === item.id ? 'Added ✓' : priceLabel}</span>
@@ -703,7 +763,7 @@ export default function CustomerOrderPage() {
           <button
             onClick={placeOrder}
             disabled={cart.length === 0 || !customerName.trim() || placeOrderState === 'placing'}
-            style={{ fontFamily: "'Bebas Neue', sans-serif" }} className="w-full py-3 rounded-full border-none bg-[#fd8a01] disabled:bg-[#9C8C77] text-white text-[22px] font-bold uppercase tracking-wide"
+            style={{ fontFamily: "'Bebas Neue', sans-serif" }} className="w-full py-3 rounded-full border-none bg-[#fd8a01] disabled:bg-[#9C8C77] text-white text-[22px] font-bold uppercase tracking-wide active:scale-[0.98] transition-transform"
           >
             {placeOrderState === 'placing' ? 'Starting checkout…' : cart.length === 0 ? 'Add items to order' : !customerName.trim() ? 'Enter your name to continue' : `Pay ${money(total)} & submit order`}
           </button>
