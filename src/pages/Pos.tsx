@@ -656,23 +656,23 @@ export default function PosPage() {
 
       {addonModalItem && (
         <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()); setSelectedIncludedChoice(null) }}>
-          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[380px] max-w-[480px] max-h-[88vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
-            <p className="font-extrabold text-xl">{addonModalItem.name}</p>
-            <p className="font-bold text-[#2E527F] mb-5">{money(addonModalItem.flatPrice || 0)}</p>
+          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 w-[92vw] max-w-[1100px] max-h-[90vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
+            <p className="font-extrabold text-2xl">{addonModalItem.name}</p>
+            <p className="font-bold text-lg text-[#2E527F] mb-5">{money(addonModalItem.flatPrice || 0)}</p>
 
             {addonModalItem.includedChoice && (
-              <div className="mb-5">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">
+              <div className="mb-6">
+                <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">
                   Choice of {addonModalItem.includedChoice.groupName.toLowerCase()} — included
                 </p>
-                <div className="flex flex-col gap-2">
+                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
                   {addonModalItem.includedChoice.options.map((option) => {
                     const selected = selectedIncludedChoice === option
                     return (
                       <button
                         key={option}
                         onClick={() => setSelectedIncludedChoice(option)}
-                        className={`flex items-center justify-between rounded-xl border-2 px-5 py-3.5 font-semibold text-base ${selected ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
+                        className={`flex items-center justify-between rounded-xl border-2 px-5 py-4 font-semibold text-base ${selected ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
                       >
                         <span>{option}</span>
                         <span>{selected ? '✓' : ''}</span>
@@ -685,15 +685,15 @@ export default function PosPage() {
 
             {addons.length > 0 && (
               <>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Make it yours — add-ons</p>
-                <div className="flex flex-col gap-2 max-h-[320px] overflow-y-auto">
+                <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">Make it yours — add-ons</p>
+                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
                   {addons.map((addon) => {
                     const selected = selectedAddonIds.has(addon.id)
                     return (
                       <button
                         key={addon.id}
                         onClick={() => toggleAddon(addon.id)}
-                        className={`flex items-center justify-between rounded-xl border-2 px-5 py-3.5 font-semibold text-base ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
+                        className={`flex items-center justify-between rounded-xl border-2 px-5 py-4 font-semibold text-base ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
                       >
                         <span>{addon.name}</span>
                         <span>+{money(addon.price)}</span>
@@ -705,12 +705,12 @@ export default function PosPage() {
             )}
 
             {addonModalItem.includedChoice && !selectedIncludedChoice && (
-              <p className="text-xs font-semibold text-[#D62F3D] mt-3">Pick a {addonModalItem.includedChoice.groupName.toLowerCase()} to continue.</p>
+              <p className="text-sm font-semibold text-[#D62F3D] mt-4">Pick a {addonModalItem.includedChoice.groupName.toLowerCase()} to continue.</p>
             )}
             <button
               onClick={confirmAddonSelection}
               disabled={!!addonModalItem.includedChoice && !selectedIncludedChoice}
-              className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] text-white font-bold text-xl py-4 mt-3"
+              className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] text-white font-bold text-xl py-4 mt-4"
             >
               Add to order
             </button>
@@ -765,7 +765,7 @@ export default function PosPage() {
 
         return (
           <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={closePlateBuilder}>
-            <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[360px] max-w-[820px] max-h-[88vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 w-[92vw] max-w-[1200px] max-h-[90vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
               <p className="font-extrabold text-2xl mb-1">{plateBuilderMode === 'full' ? 'Full Plate' : plateBuilderMode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
               <p className="text-sm font-semibold text-[#9A7E6F] mb-5">
                 {plateBuilderMode === 'full' ? 'Pick 1 protein and exactly 3 sides' : plateBuilderMode === 'custom' ? 'Pick anything you want, any amount' : 'Pick one item'}
@@ -774,7 +774,7 @@ export default function PosPage() {
               {plateBuilderMode === 'individual' ? (
                 <>
                   <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">Proteins</p>
-                  <div className="grid grid-cols-2 gap-3 mb-5">
+                  <div className="grid gap-3 mb-5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
                     {plateProteins.map((item) =>
                       renderRow(
                         item,
@@ -785,7 +785,7 @@ export default function PosPage() {
                     )}
                   </div>
                   <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">Sides</p>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
                     {plateSides.map((item) =>
                       renderRow(
                         item,
@@ -801,7 +801,7 @@ export default function PosPage() {
                   <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">
                     {plateBuilderMode === 'full' ? 'Choice of protein' : `Proteins (${selectedProteinPicks.size} picked, optional)`}
                   </p>
-                  <div className="grid grid-cols-2 gap-3 mb-5">
+                  <div className="grid gap-3 mb-5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
                     {plateProteins.map((item) =>
                       renderRow(
                         item,
@@ -814,7 +814,7 @@ export default function PosPage() {
                   <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">
                     {plateBuilderMode === 'full' ? `Sides (${selectedSidePicks.size}/3)` : `Sides (${selectedSidePicks.size} picked)`}
                   </p>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
                     {plateSides.map((item) => {
                       const atFullLimit = plateBuilderMode === 'full' && selectedSidePicks.size >= 3 && !selectedSidePicks.has(item.id)
                       return renderRow(
