@@ -3,15 +3,15 @@ import { useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 
 // Real, unauthenticated customer takeout ordering page -- the flyer's QR
-// code (Build Your Plate / Hot Case / Grab & Go) lands here. Deliberately
-// not the same page as the admin counter POS (Pos.tsx): no Stripe
-// Terminal reader, no cash option, no staff-only Inventory tab -- payment
-// is a real Stripe Checkout redirect, and every price is re-verified
-// server-side (publicCounterOrdering.js) since this request has no admin
-// trust behind it. Pulls the exact same live catalog the counter POS
-// does (GET /api/public/counter-catalog, backed by the same
-// getLiveCatalog() the admin route uses), so a customer never sees a
-// different menu or price than what's actually on the counter.
+// code (Build Your Plate / Food / Drinks) lands here. Deliberately not the
+// same page as the admin counter POS (Pos.tsx): no Stripe Terminal reader,
+// no cash option, no staff-only Inventory tab -- payment is a real Stripe
+// Checkout redirect, and every price is re-verified server-side
+// (publicCounterOrdering.js) since this request has no admin trust behind
+// it. Pulls the exact same live catalog the counter POS does (GET
+// /api/public/counter-catalog, backed by the same getLiveCatalog() the
+// admin route uses), so a customer never sees a different menu or price
+// than what's actually on the counter.
 
 type CatalogItem = {
   id: number
@@ -50,11 +50,7 @@ type CartLine = {
 
 type Addon = { id: number; name: string; price: number }
 
-const SECTIONS: { key: CatalogItem['section']; label: string }[] = [
-  { key: 'hot_case', label: 'Hot Case' },
-  { key: 'grab_go_hot', label: 'Grab & Go — Hot' },
-  { key: 'grab_go_cold', label: 'Grab & Go — Cold' },
-]
+type TopTab = 'food' | 'drinks' | 'cart'
 
 function apiUrl() {
   return import.meta.env.VITE_API_BASE_URL
@@ -81,15 +77,15 @@ export default function CustomerOrderPage() {
   const [items, setItems] = useState<CatalogItem[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [activeSection, setActiveSection] = useState<CatalogItem['section']>('hot_case')
+  const [activeTab, setActiveTab] = useState<TopTab>('food')
   const [activeDaypart, setActiveDaypart] = useState<'breakfast' | 'lunch'>('lunch')
   const [expandedId, setExpandedId] = useState<number | null>(null)
-  const [variantModalItem, setVariantModalItem] = useState<CatalogItem | null>(null)
   const [addons, setAddons] = useState<Addon[]>([])
   const [addonModalItem, setAddonModalItem] = useState<CatalogItem | null>(null)
   const [selectedAddonIds, setSelectedAddonIds] = useState<Set<number>>(new Set())
   const [selectedIncludedChoice, setSelectedIncludedChoice] = useState<string | null>(null)
-  const [plateBuilderMode, setPlateBuilderMode] = useState<PlateBuilderMode | null>(null)
+  const [buildPlateOpen, setBuildPlateOpen] = useState(false)
+  const [plateBuilderMode, setPlateBuilderMode] = useState<PlateBuilderMode>('full')
   const [selectedProteinPicks, setSelectedProteinPicks] = useState<Map<number, { variantLabel: string; price: number }>>(new Map())
   const [selectedSidePicks, setSelectedSidePicks] = useState<Map<number, { variantLabel: string; price: number }>>(new Map())
   const [selectedIndividualPick, setSelectedIndividualPick] = useState<{ id: number; variantLabel: string; price: number } | null>(null)
@@ -98,7 +94,7 @@ export default function CustomerOrderPage() {
   const [customerPhone, setCustomerPhone] = useState('')
   const [placeOrderState, setPlaceOrderState] = useState<PlaceOrderState>('idle')
   const [placeOrderMessage, setPlaceOrderMessage] = useState('')
-  const [cartReviewOpen, setCartReviewOpen] = useState(false)
+  const [justAddedId, setJustAddedId] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -125,6 +121,12 @@ export default function CustomerOrderPage() {
     })
   }
 
+  function closeFlatPersonalize() {
+    setAddonModalItem(null)
+    setSelectedAddonIds(new Set())
+    setSelectedIncludedChoice(null)
+  }
+
   function confirmAddonSelection() {
     if (!addonModalItem) return
     if (addonModalItem.includedChoice && !selectedIncludedChoice) return
@@ -135,9 +137,7 @@ export default function CustomerOrderPage() {
         addToCart(addon.name, 'Add-on', addon.price, null, null, addon.id)
       }
     }
-    setAddonModalItem(null)
-    setSelectedAddonIds(new Set())
-    setSelectedIncludedChoice(null)
+    closeFlatPersonalize()
   }
 
   function toggleAddon(id: number) {
@@ -177,11 +177,16 @@ export default function CustomerOrderPage() {
     })
   }
 
-  function closePlateBuilder() {
-    setPlateBuilderMode(null)
+  function resetPlateBuilderPicks() {
     setSelectedProteinPicks(new Map())
     setSelectedSidePicks(new Map())
     setSelectedIndividualPick(null)
+  }
+
+  function closePlateBuilder() {
+    setBuildPlateOpen(false)
+    setPlateBuilderMode('full')
+    resetPlateBuilderPicks()
   }
 
   function confirmPlateBuilder(proteins: CatalogItem[], sides: CatalogItem[]) {
@@ -244,12 +249,12 @@ export default function CustomerOrderPage() {
 
   if (paidTicket) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6" style={{ background: '#CE711B' }}>
+      <div className="min-h-screen flex items-center justify-center p-6" style={{ background: '#F3821E' }}>
         <div className="w-full max-w-[380px] bg-[#FBF5EA] text-center rounded-[20px] px-7 py-9 border border-[#DDC9A8]">
           <div className="w-14 h-14 mx-auto mb-3.5 rounded-full flex items-center justify-center border border-[#3E7A4C]" style={{ background: '#EAF3EA' }}>
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="#3E7A4C" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </div>
-          <p className="font-black text-3xl mb-1.5 text-[#2C4359]">Order #{paidTicket}</p>
+          <p className="font-black text-3xl mb-1.5 text-[#2E4F70]">Order #{paidTicket}</p>
           <p className="font-bold text-lg mb-1 uppercase text-[#3B2A1E]">Order placed!</p>
           <p className="text-[#6B5842] font-medium text-sm">Thanks — we'll have it ready for pickup. Just give us your order number at the counter.</p>
         </div>
@@ -258,22 +263,74 @@ export default function CustomerOrderPage() {
   }
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center" style={{ background: '#CE711B' }}><p className="text-lg font-extrabold text-white">Loading menu…</p></div>
+    return <div className="min-h-screen flex items-center justify-center" style={{ background: '#F3821E' }}><p className="text-lg font-extrabold text-white">Loading menu…</p></div>
   }
   if (loadError) {
-    return <div className="min-h-screen flex items-center justify-center p-6" style={{ background: '#CE711B' }}><p className="text-lg font-extrabold text-white text-center">{loadError}</p></div>
+    return <div className="min-h-screen flex items-center justify-center p-6" style={{ background: '#F3821E' }}><p className="text-lg font-extrabold text-white text-center">{loadError}</p></div>
   }
 
-  const sectionItems = items.filter((i) => i.section === activeSection)
-  const visibleHotCase = sectionItems.filter((i) => i.daypart === 'all' || i.daypart === activeDaypart)
-  const plateProteins = visibleHotCase.filter((i) => i.plateRole === 'protein')
-  const plateSides = visibleHotCase.filter((i) => i.plateRole === 'side')
-  const wholeDishHotCase = visibleHotCase.filter((i) => !i.plateRole)
+  const visibleItems = items.filter((i) => i.daypart === 'all' || i.daypart === activeDaypart)
+  const plateProteins = visibleItems.filter((i) => i.plateRole === 'protein')
+  const plateSides = visibleItems.filter((i) => i.plateRole === 'side')
+  // Flat-priced rows with no price set yet (e.g. a "Drinks" or "Healthy
+  // Shots" category placeholder created in admin before it had real SKUs)
+  // are not real, sellable items -- never let a customer add a $0 line to
+  // a real paid order.
+  const wholeDishItems = visibleItems.filter((i) => !i.plateRole && !(i.pricingMode === 'flat' && (i.flatPrice ?? 0) <= 0))
+
+  const cheapestProtein = plateProteins.length > 0 ? Math.min(...plateProteins.flatMap((p) => itemSizes(p).map((s) => s.price))) : 0
+  const cheapestSide = plateSides.length > 0 ? Math.min(...plateSides.flatMap((s) => itemSizes(s).map((sz) => sz.price))) : 0
+  const buildPlateFromPrice = cheapestProtein + cheapestSide * 3
 
   const cartItemCount = cart.reduce((sum, l) => sum + l.qty, 0)
 
+  function needsPersonalization(item: CatalogItem) {
+    if (item.pricingMode === 'format') return true
+    if (item.pricingMode === 'variant') return true
+    if (item.pricingMode === 'flat' && (item.includedChoice || addons.length > 0)) return true
+    return false
+  }
+
+  function renderPlateBuilderRow(item: CatalogItem, isPicked: (variantLabel: string) => boolean, onPick: (variantLabel: string, price: number) => void, disabledWhole: boolean) {
+    const soldOut = item.stockOnHand === 0
+    const sizes = itemSizes(item)
+    return (
+      <div key={item.id} className={`rounded-xl border-2 border-[#2E4F70] px-3.5 py-3 ${(soldOut || disabledWhole) ? 'opacity-45' : ''}`}>
+        <p className="font-bold text-[15px] text-[#2E4F70] mb-2">{item.name}{soldOut ? ' (Sold out)' : ''}</p>
+        <div className="flex gap-2 flex-wrap">
+          {sizes.map((size) => {
+            const picked = isPicked(size.label)
+            return (
+              <button
+                key={size.label || 'default'}
+                disabled={soldOut || disabledWhole}
+                onClick={() => onPick(size.label, size.price)}
+                className={`flex-1 min-w-[110px] rounded-lg border-2 border-[#2E4F70] px-3 py-2.5 text-sm font-bold ${picked ? 'bg-[#2E4F70] text-white' : 'bg-[#CBE0F2] text-[#2E4F70]'}`}
+              >
+                {size.label ? `${size.label} ${money(size.price)}` : money(size.price)}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
+  const plateSideCountValid = plateBuilderMode === 'full' ? selectedSidePicks.size === 3 : true
+  const plateProteinValid = plateBuilderMode === 'full' ? selectedProteinPicks.size === 1 : true
+  const plateBuilderValid =
+    plateBuilderMode === 'individual'
+      ? selectedIndividualPick != null
+      : plateBuilderMode === 'custom'
+        ? selectedProteinPicks.size + selectedSidePicks.size >= 1
+        : plateProteinValid && plateSideCountValid
+  const plateBuilderTotal =
+    plateBuilderMode === 'individual'
+      ? selectedIndividualPick?.price || 0
+      : [...selectedProteinPicks.values(), ...selectedSidePicks.values()].reduce((sum, p) => sum + p.price, 0)
+
   return (
-    <div className="min-h-screen" style={{ background: '#CE711B' }}>
+    <div className="min-h-screen" style={{ background: '#F3821E' }}>
       <div className="max-w-[420px] mx-auto min-h-screen relative" style={{ background: '#EFE3D0' }}>
         <div className="pb-[180px]">
           {/* Header, matching the weekly-menu page's identity */}
@@ -287,14 +344,8 @@ export default function CustomerOrderPage() {
             </div>
             <div className="flex gap-1.5 overflow-x-auto justify-center pb-0.5">
               {['High protein', 'Seed oil free', 'Tampa made'].map((tag) => (
-                <span key={tag} className="flex-shrink-0 bg-[#FBF5EA] border-[1.5px] border-[#3D5A78] text-[#3B2A1E] font-semibold text-[11px] px-3 py-1.5 rounded-full whitespace-nowrap">{tag}</span>
+                <span key={tag} className="flex-shrink-0 bg-[#FBF5EA] border-[1.5px] border-[#2E4F70] text-[#3B2A1E] font-semibold text-[11px] px-3 py-1.5 rounded-full whitespace-nowrap">{tag}</span>
               ))}
-            </div>
-          </div>
-
-          <div className="px-4 pt-4">
-            <div className="bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-xl px-3.5 py-2.5 text-xs text-[#6B5842] font-medium">
-              Tap items below to build your order, then pay securely at checkout. We'll have it ready for pickup.
             </div>
           </div>
 
@@ -303,27 +354,28 @@ export default function CustomerOrderPage() {
           )}
 
           <div className="px-4 pt-4 flex gap-1.5">
-            {SECTIONS.map((s) => {
-              const [first, ...rest] = s.label.split(' — ')
-              return (
-                <button
-                  key={s.key}
-                  onClick={() => { setActiveSection(s.key); setExpandedId(null) }}
-                  className={`flex-1 font-semibold text-xs leading-tight px-2 py-2.5 rounded-2xl text-center border-[1.5px] ${activeSection === s.key ? 'bg-[#3D5A78] border-[#3D5A78] text-white' : 'bg-[#FBF5EA] border-[#DDC9A8] text-[#6B5842]'}`}
-                >
-                  <span className="block">{first}</span>
-                  {rest.length > 0 && <span className="block">{rest.join(' — ')}</span>}
-                </button>
-              )
-            })}
+            {([
+              { key: 'food' as const, label: 'Food' },
+              { key: 'drinks' as const, label: 'Drinks' },
+              { key: 'cart' as const, label: `Cart${cartItemCount > 0 ? ` (${cartItemCount})` : ''}` },
+            ]).map((t) => (
+              <button
+                key={t.key}
+                onClick={() => setActiveTab(t.key)}
+                className={`flex-1 font-semibold text-sm px-2 py-2.5 rounded-full text-center border-[1.5px] border-[#2E4F70] ${activeTab === t.key ? 'bg-[#2E4F70] text-white' : 'bg-[#FBF5EA] text-[#2E4F70]'}`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
-          {activeSection === 'hot_case' && (
+
+          {activeTab === 'food' && (
             <div className="px-4 pt-2 flex gap-2">
               {(['breakfast', 'lunch'] as const).map((dp) => (
                 <button
                   key={dp}
                   onClick={() => setActiveDaypart(dp)}
-                  className={`flex-1 text-sm font-semibold py-2.5 rounded-full border-[1.5px] border-[#3D5A78] ${activeDaypart === dp ? 'bg-[#3D5A78] text-white' : 'text-[#3D5A78]'}`}
+                  className={`flex-1 text-sm font-semibold py-2.5 rounded-full border-[1.5px] border-[#2E4F70] ${activeDaypart === dp ? 'bg-[#2E4F70] text-white' : 'text-[#2E4F70]'}`}
                 >
                   {dp === 'breakfast' ? 'Breakfast' : 'Lunch'}
                 </button>
@@ -332,139 +384,300 @@ export default function CustomerOrderPage() {
           )}
 
           <div className="px-4 pt-4">
-            {activeSection === 'hot_case' ? (
-              <>
+            {activeTab === 'food' && (
+              <div className="flex flex-col gap-2.5">
                 {(plateProteins.length > 0 || plateSides.length > 0) && (
-                  <div className="flex flex-col gap-2.5 mb-4">
-                    {(['full', 'custom', 'individual'] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        onClick={() => setPlateBuilderMode(mode)}
-                        className="rounded-2xl border-[1.5px] border-[#3D5A78] bg-[#FBF5EA] px-4 py-3.5 text-left"
-                      >
-                        <p className="font-bold text-[#3D5A78]">{mode === 'full' ? 'Full Plate' : mode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
-                        <p className="text-xs font-medium text-[#9C8C77] mt-0.5">
-                          {mode === 'full' ? '1 protein + 3 sides' : mode === 'custom' ? 'Pick anything, any amount' : 'One item alone'}
+                  <div>
+                    <button
+                      onClick={() => (buildPlateOpen ? closePlateBuilder() : (setBuildPlateOpen(true), setPlateBuilderMode('full'), resetPlateBuilderPicks()))}
+                      className={`w-full rounded-full border-2 border-[#2E4F70] px-5 py-4 text-center ${buildPlateOpen ? 'bg-[#2E4F70]' : 'bg-[#CBE0F2]'}`}
+                    >
+                      <span className={`block font-extrabold uppercase tracking-wide ${buildPlateOpen ? 'text-white' : 'text-[#2E4F70]'}`}>Build Your Own Plate</span>
+                      <span className={`block font-bold text-sm mt-0.5 ${buildPlateOpen ? 'text-white' : 'text-[#2E4F70]'}`}>From {money(buildPlateFromPrice)}</span>
+                    </button>
+
+                    {buildPlateOpen && (
+                      <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#2E4F70] rounded-2xl p-3.5">
+                        <div className="flex gap-1.5 mb-3.5">
+                          {(['full', 'custom', 'individual'] as const).map((mode) => (
+                            <button
+                              key={mode}
+                              onClick={() => { setPlateBuilderMode(mode); resetPlateBuilderPicks() }}
+                              className={`flex-1 text-xs font-semibold py-2 rounded-full border-[1.5px] border-[#2E4F70] ${plateBuilderMode === mode ? 'bg-[#2E4F70] text-white' : 'text-[#2E4F70]'}`}
+                            >
+                              {mode === 'full' ? 'Full Plate' : mode === 'custom' ? 'Custom' : 'Individual'}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="text-xs font-semibold text-[#6B5842] mb-3">
+                          {plateBuilderMode === 'full' ? 'Pick 1 protein and exactly 3 sides' : plateBuilderMode === 'custom' ? 'Pick anything you want, any amount' : 'Pick one item'}
                         </p>
-                      </button>
-                    ))}
+
+                        {plateBuilderMode === 'individual' ? (
+                          <>
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-[#9C8C77] mb-2">Proteins</p>
+                            <div className="flex flex-col gap-2 mb-3.5">
+                              {plateProteins.map((item) =>
+                                renderPlateBuilderRow(
+                                  item,
+                                  (label) => selectedIndividualPick?.id === item.id && selectedIndividualPick?.variantLabel === label,
+                                  (variantLabel, price) => setSelectedIndividualPick({ id: item.id, variantLabel, price }),
+                                  false
+                                )
+                              )}
+                            </div>
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-[#9C8C77] mb-2">Sides</p>
+                            <div className="flex flex-col gap-2">
+                              {plateSides.map((item) =>
+                                renderPlateBuilderRow(
+                                  item,
+                                  (label) => selectedIndividualPick?.id === item.id && selectedIndividualPick?.variantLabel === label,
+                                  (variantLabel, price) => setSelectedIndividualPick({ id: item.id, variantLabel, price }),
+                                  false
+                                )
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-[#9C8C77] mb-2">
+                              {plateBuilderMode === 'full' ? 'Choice of protein' : `Proteins (${selectedProteinPicks.size} picked, optional)`}
+                            </p>
+                            <div className="flex flex-col gap-2 mb-3.5">
+                              {plateProteins.map((item) =>
+                                renderPlateBuilderRow(
+                                  item,
+                                  (label) => selectedProteinPicks.get(item.id)?.variantLabel === label,
+                                  (variantLabel, price) => pickProtein(item.id, variantLabel, price),
+                                  false
+                                )
+                              )}
+                            </div>
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-[#9C8C77] mb-2">
+                              {plateBuilderMode === 'full' ? `Sides (${selectedSidePicks.size}/3)` : `Sides (${selectedSidePicks.size} picked)`}
+                            </p>
+                            <div className="flex flex-col gap-2">
+                              {plateSides.map((item) => {
+                                const atFullLimit = plateBuilderMode === 'full' && selectedSidePicks.size >= 3 && !selectedSidePicks.has(item.id)
+                                return renderPlateBuilderRow(
+                                  item,
+                                  (label) => selectedSidePicks.get(item.id)?.variantLabel === label,
+                                  (variantLabel, price) => pickSide(item.id, variantLabel, price),
+                                  atFullLimit
+                                )
+                              })}
+                            </div>
+                          </>
+                        )}
+
+                        <div className="flex items-center justify-between mt-3.5 mb-2 text-base font-bold text-[#2E4F70]">
+                          <span>Total</span><span>{money(plateBuilderTotal)}</span>
+                        </div>
+                        <button
+                          onClick={() => confirmPlateBuilder(plateProteins, plateSides)}
+                          disabled={!plateBuilderValid}
+                          className="w-full rounded-full bg-[#F3821E] disabled:bg-[#B9A88F] text-white font-bold text-base py-3 uppercase"
+                        >
+                          Add to order
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
-                <div className="flex flex-col gap-2.5">
-                  {wholeDishHotCase.length === 0 && plateProteins.length === 0 && plateSides.length === 0 && <p className="text-sm italic text-[#9C8C77] text-center py-4">No {activeDaypart} items on the Hot Case right now.</p>}
-                  {wholeDishHotCase.map((item) => {
-                    const soldOut = item.stockOnHand === 0
-                    if (item.pricingMode === 'flat') {
-                      return (
-                        <button
-                          key={item.id}
-                          disabled={soldOut}
-                          onClick={() => (addons.length > 0 || item.includedChoice) ? setAddonModalItem(item) : addToCart(item.name, item.productType || '', item.flatPrice || 0, item.recipeId, item.id)}
-                          className={`bg-[#FBF5EA] border-[1.5px] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 text-left ${soldOut ? 'border-[#DDC9A8] opacity-50' : 'border-[#DDC9A8]'}`}
-                        >
-                          <p className="font-medium text-[15px] text-[#3B2A1E]">{item.name}</p>
-                          {soldOut ? <p className="font-bold text-[#B3443C] text-sm flex-shrink-0">Sold out</p> : <p className="font-bold text-[#3D5A78] flex-shrink-0">{money(item.flatPrice || 0)}</p>}
-                        </button>
-                      )
-                    }
-                    if (item.pricingMode === 'variant') {
-                      const variants = item.variantPrices || []
-                      return (
-                        <button key={item.id} disabled={soldOut} onClick={() => setVariantModalItem(item)} className={`bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 text-left ${soldOut ? 'opacity-50' : ''}`}>
-                          <p className="font-medium text-[15px] text-[#3B2A1E]">{item.name}</p>
-                          {soldOut ? <p className="font-bold text-[#B3443C] text-sm flex-shrink-0">Sold out</p> : <p className="font-bold text-[#3D5A78] flex-shrink-0">from {money(Math.min(...variants.map((v) => v.price)))}</p>}
-                        </button>
-                      )
-                    }
-                    const isOpen = expandedId === item.id
-                    const prices = item.formatPrices || {}
-                    return (
-                      <div key={item.id} onClick={() => setExpandedId(isOpen ? null : item.id)} className={`bg-[#FBF5EA] border-[1.5px] rounded-2xl px-4 py-3.5 cursor-pointer ${isOpen ? 'border-[#3D5A78]' : 'border-[#DDC9A8]'}`}>
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="font-medium text-[15px] text-[#3B2A1E]">{item.name}</p>
-                          <p className="font-bold text-[#3D5A78] flex-shrink-0">from {money(Math.min(...Object.values(prices)))}</p>
-                        </div>
-                        {isOpen && (
-                          <div className="grid grid-cols-3 gap-1.5 mt-3 pt-3 border-t border-[#DDC9A8]">
-                            {Object.entries(prices).map(([cat, price]) => (
+
+                {wholeDishItems.length === 0 && plateProteins.length === 0 && plateSides.length === 0 && <p className="text-sm italic text-[#9C8C77] text-center py-4">No {activeDaypart} items right now.</p>}
+
+                {wholeDishItems.map((item) => {
+                  const soldOut = item.stockOnHand === 0
+                  const personalize = needsPersonalization(item)
+                  const isFormatOpen = item.pricingMode === 'format' && expandedId === item.id
+                  const isVariantOpen = item.pricingMode === 'variant' && expandedId === item.id
+                  const isFlatOpen = item.pricingMode === 'flat' && addonModalItem?.id === item.id
+
+                  const priceLabel = soldOut
+                    ? 'Sold out'
+                    : item.pricingMode === 'format'
+                      ? `From ${money(Math.min(...Object.values(item.formatPrices || {})))}`
+                      : item.pricingMode === 'variant'
+                        ? `From ${money(Math.min(...(item.variantPrices || []).map((v) => v.price)))}`
+                        : money(item.flatPrice || 0)
+
+                  return (
+                    <div key={item.id}>
+                      <button
+                        disabled={soldOut}
+                        onClick={() => {
+                          if (soldOut) return
+                          if (!personalize) {
+                            addToCart(item.name, item.productType || '', item.flatPrice || 0, item.recipeId, item.id)
+                            setJustAddedId(item.id)
+                            setTimeout(() => setJustAddedId((cur) => (cur === item.id ? null : cur)), 650)
+                            return
+                          }
+                          if (item.pricingMode === 'flat') {
+                            if (isFlatOpen) closeFlatPersonalize()
+                            else { setAddonModalItem(item); setSelectedAddonIds(new Set()); setSelectedIncludedChoice(null) }
+                          } else {
+                            setExpandedId(expandedId === item.id ? null : item.id)
+                          }
+                        }}
+                        className={`w-full rounded-full border-2 px-5 py-4 text-center transition-colors ${justAddedId === item.id ? 'bg-[#DCEFE0] border-[#3E7A4C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'bg-[#2E4F70] border-[#2E4F70]' : 'bg-[#CBE0F2] border-[#2E4F70]'} ${soldOut ? 'opacity-50' : ''}`}
+                      >
+                        <span className={`block font-extrabold uppercase tracking-wide ${justAddedId === item.id ? 'text-[#3E7A4C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'text-white' : 'text-[#2E4F70]'}`}>{item.name}</span>
+                        <span className={`block font-bold text-sm mt-0.5 ${justAddedId === item.id ? 'text-[#3E7A4C]' : soldOut ? 'text-[#B3443C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'text-white' : 'text-[#2E4F70]'}`}>{justAddedId === item.id ? 'Added ✓' : priceLabel}</span>
+                      </button>
+
+                      {isFormatOpen && (
+                        <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#2E4F70] rounded-2xl p-3.5">
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {Object.entries(item.formatPrices || {}).map(([cat, price]) => (
                               <button
                                 key={cat}
-                                onClick={(e) => { e.stopPropagation(); addToCart(item.name, cat, price, item.recipeId, item.id) }}
-                                className="border-[1.5px] border-[#DDC9A8] text-[#3D5A78] font-semibold text-xs px-2 py-2 rounded-lg text-center"
+                                onClick={() => { addToCart(item.name, cat, price, item.recipeId, item.id); setExpandedId(null) }}
+                                className="border-[1.5px] border-[#2E4F70] bg-[#CBE0F2] text-[#2E4F70] font-semibold text-xs px-2 py-2 rounded-lg text-center"
                               >
                                 <span className="block">{cat}</span>
                                 <span className="block text-[10px] opacity-85">{money(price)}</span>
                               </button>
                             ))}
                           </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-col gap-4">
-                {Array.from(new Set(sectionItems.map((i) => i.productType).filter((c): c is string => !!c))).sort().map((cat) => {
-                  const catItems = sectionItems.filter((i) => i.productType === cat)
-                  return (
-                    <div key={cat}>
-                      <h3 className="text-[11px] font-bold uppercase tracking-wide text-[#9C8C77] mb-2">{cat}</h3>
-                      <div className="flex flex-col gap-2.5">
-                        {catItems.map((item) => {
-                          const soldOut = item.stockOnHand === 0
-                          if (item.pricingMode !== 'variant') {
-                            return (
+                        </div>
+                      )}
+
+                      {isVariantOpen && (
+                        <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#2E4F70] rounded-2xl p-3.5">
+                          <div className="flex flex-col gap-2">
+                            {(item.variantPrices || []).map((v) => (
                               <button
-                                key={item.id}
-                                disabled={soldOut}
-                                onClick={() => addToCart(item.name, item.productType || cat, item.flatPrice || 0, item.recipeId, item.id)}
-                                className={`bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 text-left ${soldOut ? 'opacity-50' : ''}`}
+                                key={v.label}
+                                onClick={() => { addToCart(`${item.name} (${v.label})`, item.productType || '', v.price, item.recipeId, item.id, null, v.label); setExpandedId(null) }}
+                                className="flex items-center justify-between rounded-xl border-2 border-[#2E4F70] bg-[#CBE0F2] px-4 py-3 text-[#2E4F70] font-bold"
                               >
-                                <p className="font-medium text-[15px] text-[#3B2A1E]">{item.name}</p>
-                                {soldOut ? <p className="font-bold text-[#B3443C] text-sm flex-shrink-0">Sold out</p> : <p className="font-bold text-[#3D5A78] flex-shrink-0">{money(item.flatPrice || 0)}</p>}
+                                <span>{v.label}</span>
+                                <span>{money(v.price)}</span>
                               </button>
-                            )
-                          }
-                          const variants = item.variantPrices || []
-                          return (
-                            <button key={item.id} disabled={soldOut} onClick={() => setVariantModalItem(item)} className={`bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 text-left ${soldOut ? 'opacity-50' : ''}`}>
-                              <p className="font-medium text-[15px] text-[#3B2A1E]">{item.name}</p>
-                              {soldOut ? <p className="font-bold text-[#B3443C] text-sm flex-shrink-0">Sold out</p> : <p className="font-bold text-[#3D5A78] flex-shrink-0">from {money(Math.min(...variants.map((v) => v.price)))}</p>}
-                            </button>
-                          )
-                        })}
-                      </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {isFlatOpen && (
+                        <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#2E4F70] rounded-2xl p-3.5">
+                          {item.includedChoice && (
+                            <div className="mb-3">
+                              <p className="text-[11px] font-bold uppercase tracking-wide text-[#9C8C77] mb-2">
+                                Choice of {item.includedChoice.groupName.toLowerCase()} — included
+                              </p>
+                              <div className="flex flex-col gap-2">
+                                {item.includedChoice.options.map((option) => {
+                                  const selected = selectedIncludedChoice === option
+                                  return (
+                                    <button
+                                      key={option}
+                                      onClick={() => setSelectedIncludedChoice(option)}
+                                      className={`flex items-center justify-between rounded-xl border-2 border-[#2E4F70] px-4 py-3 font-semibold text-sm ${selected ? 'bg-[#2E4F70] text-white' : 'bg-[#CBE0F2] text-[#2E4F70]'}`}
+                                    >
+                                      <span>{option}</span>
+                                      <span>{selected ? '✓' : ''}</span>
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )}
+                          {addons.length > 0 && (
+                            <div className="mb-3">
+                              <p className="text-[11px] font-bold uppercase tracking-wide text-[#9C8C77] mb-2">Make it yours — add-ons</p>
+                              <div className="flex flex-col gap-2">
+                                {addons.map((addon) => {
+                                  const selected = selectedAddonIds.has(addon.id)
+                                  return (
+                                    <button
+                                      key={addon.id}
+                                      onClick={() => toggleAddon(addon.id)}
+                                      className={`flex items-center justify-between rounded-xl border-2 border-[#2E4F70] px-4 py-3 font-semibold text-sm ${selected ? 'bg-[#2E4F70] text-white' : 'bg-[#CBE0F2] text-[#2E4F70]'}`}
+                                    >
+                                      <span>{addon.name}</span>
+                                      <span>+{money(addon.price)}</span>
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )}
+                          {item.includedChoice && !selectedIncludedChoice && (
+                            <p className="text-xs font-semibold text-[#B3443C] mb-2.5">Pick a {item.includedChoice.groupName.toLowerCase()} to continue.</p>
+                          )}
+                          <button
+                            onClick={confirmAddonSelection}
+                            disabled={!!item.includedChoice && !selectedIncludedChoice}
+                            className="w-full rounded-full bg-[#F3821E] disabled:bg-[#B9A88F] text-white font-bold text-base py-3 uppercase"
+                          >
+                            Add to order
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )
                 })}
               </div>
             )}
-          </div>
 
-          {/* Your info card, matching the weekly-menu page's info-card */}
-          <div className="mx-4 mt-5 bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-[18px] p-4">
-            <p className="font-semibold text-[13px] uppercase tracking-wide text-[#3B2A1E] mb-2.5">Your Info</p>
-            <div className="mb-2.5">
-              <label className="block text-[11px] text-[#9C8C77] font-semibold uppercase tracking-wide mb-1">Name</label>
-              <input
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                disabled={placeOrderState === 'placing'}
-                placeholder="Full name"
-                className="w-full rounded-[10px] border-[1.5px] border-[#DDC9A8] bg-[#EFE3D0] px-3 py-2.5 text-base font-medium text-[#3B2A1E] disabled:opacity-60"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-[#9C8C77] font-semibold uppercase tracking-wide mb-1">Phone (optional)</label>
-              <input
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                disabled={placeOrderState === 'placing'}
-                placeholder="(813) 555-0123"
-                className="w-full rounded-[10px] border-[1.5px] border-[#DDC9A8] bg-[#EFE3D0] px-3 py-2.5 text-base font-medium text-[#3B2A1E] disabled:opacity-60"
-              />
-            </div>
+            {activeTab === 'drinks' && (
+              <div className="text-center py-12">
+                <p className="font-bold text-[#2E4F70]">Drinks are coming soon!</p>
+                <p className="text-sm text-[#6B5842] font-medium mt-1.5">Ask at the counter for today's drink options.</p>
+              </div>
+            )}
+
+            {activeTab === 'cart' && (
+              <div className="flex flex-col gap-2.5">
+                {cart.length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-sm italic text-[#9C8C77] mb-3">Your cart is empty.</p>
+                    <button onClick={() => setActiveTab('food')} className="rounded-full border-2 border-[#2E4F70] bg-[#CBE0F2] text-[#2E4F70] font-semibold text-sm px-5 py-2.5">Browse Food</button>
+                  </div>
+                ) : cart.map((l) => (
+                  <div key={l.id} className="bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium text-[15px] text-[#3B2A1E] truncate">{l.name}</p>
+                      <div className="flex items-center gap-2.5 mt-1.5">
+                        <button onClick={() => changeQty(l.id, -1)} className="w-7 h-7 rounded-full bg-[#EFE3D0] border border-[#DDC9A8] text-[#2E4F70] font-bold text-sm flex items-center justify-center">–</button>
+                        <span className="text-sm font-bold text-[#3B2A1E] tabular-nums w-4 text-center">{l.qty}</span>
+                        <button onClick={() => changeQty(l.id, 1)} className="w-7 h-7 rounded-full bg-[#EFE3D0] border border-[#DDC9A8] text-[#2E4F70] font-bold text-sm flex items-center justify-center">+</button>
+                      </div>
+                    </div>
+                    <p className="font-bold text-[#2E4F70] flex-shrink-0">{money(l.price * l.qty)}</p>
+                  </div>
+                ))}
+
+                {cart.length > 0 && (
+                  <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-[18px] p-4">
+                    <p className="font-semibold text-[13px] uppercase tracking-wide text-[#3B2A1E] mb-2.5">Your Info</p>
+                    <div className="mb-2.5">
+                      <label className="block text-[11px] text-[#9C8C77] font-semibold uppercase tracking-wide mb-1">Name</label>
+                      <input
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        disabled={placeOrderState === 'placing'}
+                        placeholder="Full name"
+                        className="w-full rounded-[10px] border-[1.5px] border-[#2E4F70] bg-[#CBE0F2] px-3 py-2.5 text-base font-medium text-[#2E4F70] disabled:opacity-60"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#9C8C77] font-semibold uppercase tracking-wide mb-1">Phone (optional)</label>
+                      <input
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        disabled={placeOrderState === 'placing'}
+                        placeholder="(813) 555-0123"
+                        className="w-full rounded-[10px] border-[1.5px] border-[#2E4F70] bg-[#CBE0F2] px-3 py-2.5 text-base font-medium text-[#2E4F70] disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -473,35 +686,14 @@ export default function CustomerOrderPage() {
           className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[420px] bg-[#FBF5EA] border-t-[1.5px] border-[#DDC9A8] rounded-t-[18px] px-[18px] pt-2.5"
           style={{ boxShadow: '0 -6px 20px rgba(59,42,30,0.10)', paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}
         >
-          <button onClick={() => setCartReviewOpen((o) => !o)} className="w-full flex items-center justify-between mb-1.5">
-            <span className="text-[11.5px] font-semibold uppercase tracking-wide text-[#9C8C77]">
-              {cartItemCount} item{cartItemCount === 1 ? '' : 's'} <span className={`inline-block ml-1 transition-transform ${cartReviewOpen ? 'rotate-180' : ''}`}>▾</span>
-            </span>
+          <div className="w-full flex items-center justify-between mb-2">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wide text-[#9C8C77]">{cartItemCount} item{cartItemCount === 1 ? '' : 's'}</span>
             <span className="font-semibold text-xl text-[#3B2A1E]">{money(total)}</span>
-          </button>
-          {cartReviewOpen && (
-            <div className="max-h-[200px] overflow-y-auto mb-2 border-t border-[#DDC9A8] pt-1.5">
-              {cart.length === 0 ? (
-                <p className="text-[11.5px] text-[#9C8C77] text-center py-2.5">Tap items above to start your order</p>
-              ) : cart.map((l) => (
-                <div key={l.id} className="flex justify-between items-start gap-2 py-2 border-b border-[#DDC9A8] last:border-0">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#3B2A1E] truncate">{l.name}</p>
-                    <div className="flex items-center gap-2 mt-1">
-                      <button onClick={() => changeQty(l.id, -1)} className="w-6 h-6 rounded-full bg-[#EFE3D0] border border-[#DDC9A8] text-[#3D5A78] font-bold text-xs flex items-center justify-center">–</button>
-                      <span className="text-xs font-bold text-[#3B2A1E] tabular-nums w-4 text-center">{l.qty}</span>
-                      <button onClick={() => changeQty(l.id, 1)} className="w-6 h-6 rounded-full bg-[#EFE3D0] border border-[#DDC9A8] text-[#3D5A78] font-bold text-xs flex items-center justify-center">+</button>
-                    </div>
-                  </div>
-                  <p className="text-xs font-semibold text-[#3D5A78] whitespace-nowrap">{money(l.price * l.qty)}</p>
-                </div>
-              ))}
-            </div>
-          )}
+          </div>
           <button
             onClick={placeOrder}
             disabled={cart.length === 0 || !customerName.trim() || placeOrderState === 'placing'}
-            className="w-full py-2.5 rounded-full border-none bg-[#E3922E] disabled:bg-[#9C8C77] text-white text-[14.5px] font-medium uppercase tracking-wide"
+            className="w-full py-3 rounded-full border-none bg-[#F3821E] disabled:bg-[#9C8C77] text-white text-[14.5px] font-bold uppercase tracking-wide"
           >
             {placeOrderState === 'placing' ? 'Starting checkout…' : cart.length === 0 ? 'Add items to order' : !customerName.trim() ? 'Enter your name to continue' : `Pay ${money(total)} & submit order`}
           </button>
@@ -509,215 +701,6 @@ export default function CustomerOrderPage() {
           {placeOrderState === 'error' && <p className="text-center text-[11.5px] text-[#B3443C] font-semibold mt-1.5">{placeOrderMessage}</p>}
         </div>
       </div>
-
-      {variantModalItem && (
-        <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={() => setVariantModalItem(null)}>
-          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-5 sm:p-8 w-[94vw] max-w-[480px] max-h-[88vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
-            <p className="font-extrabold text-xl mb-5">{variantModalItem.name}</p>
-            <div className="flex flex-col gap-2.5">
-              {(variantModalItem.variantPrices || []).map((v) => (
-                <button
-                  key={v.label}
-                  onClick={() => {
-                    addToCart(`${variantModalItem.name} (${v.label})`, variantModalItem.productType || '', v.price, variantModalItem.recipeId, variantModalItem.id, null, v.label)
-                    setVariantModalItem(null)
-                  }}
-                  className="flex items-center justify-between rounded-2xl border-2 border-[#2E527F] px-6 py-4 text-[#2E527F] font-bold text-lg"
-                >
-                  <span>{v.label}</span>
-                  <span>{money(v.price)}</span>
-                </button>
-              ))}
-            </div>
-            <button onClick={() => setVariantModalItem(null)} className="w-full text-center text-[#9A7E6F] text-base font-semibold mt-5 py-2">Cancel</button>
-          </div>
-        </div>
-      )}
-
-      {addonModalItem && (
-        <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()); setSelectedIncludedChoice(null) }}>
-          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-5 sm:p-8 w-[94vw] max-w-[1100px] max-h-[90vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
-            <p className="font-extrabold text-2xl">{addonModalItem.name}</p>
-            <p className="font-bold text-lg text-[#2E527F] mb-5">{money(addonModalItem.flatPrice || 0)}</p>
-
-            {addonModalItem.includedChoice && (
-              <div className="mb-6">
-                <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">
-                  Choice of {addonModalItem.includedChoice.groupName.toLowerCase()} — included
-                </p>
-                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
-                  {addonModalItem.includedChoice.options.map((option) => {
-                    const selected = selectedIncludedChoice === option
-                    return (
-                      <button
-                        key={option}
-                        onClick={() => setSelectedIncludedChoice(option)}
-                        className={`flex items-center justify-between rounded-xl border-2 px-5 py-4 font-semibold text-base ${selected ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
-                      >
-                        <span>{option}</span>
-                        <span>{selected ? '✓' : ''}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
-            {addons.length > 0 && (
-              <>
-                <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">Make it yours — add-ons</p>
-                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
-                  {addons.map((addon) => {
-                    const selected = selectedAddonIds.has(addon.id)
-                    return (
-                      <button
-                        key={addon.id}
-                        onClick={() => toggleAddon(addon.id)}
-                        className={`flex items-center justify-between rounded-xl border-2 px-5 py-4 font-semibold text-base ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
-                      >
-                        <span>{addon.name}</span>
-                        <span>+{money(addon.price)}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </>
-            )}
-
-            {addonModalItem.includedChoice && !selectedIncludedChoice && (
-              <p className="text-sm font-semibold text-[#D62F3D] mt-4">Pick a {addonModalItem.includedChoice.groupName.toLowerCase()} to continue.</p>
-            )}
-            <button
-              onClick={confirmAddonSelection}
-              disabled={!!addonModalItem.includedChoice && !selectedIncludedChoice}
-              className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] text-white font-bold text-xl py-4 mt-4"
-            >
-              Add to order
-            </button>
-            <button onClick={() => { setAddonModalItem(null); setSelectedAddonIds(new Set()); setSelectedIncludedChoice(null) }} className="w-full text-center text-[#9A7E6F] text-base font-semibold mt-3 py-2">Cancel</button>
-          </div>
-        </div>
-      )}
-
-      {plateBuilderMode && (() => {
-        const sideCountValid = plateBuilderMode === 'full' ? selectedSidePicks.size === 3 : true
-        const proteinValid = plateBuilderMode === 'full' ? selectedProteinPicks.size === 1 : true
-        const valid =
-          plateBuilderMode === 'individual'
-            ? selectedIndividualPick != null
-            : plateBuilderMode === 'custom'
-              ? selectedProteinPicks.size + selectedSidePicks.size >= 1
-              : proteinValid && sideCountValid
-        const total =
-          plateBuilderMode === 'individual'
-            ? selectedIndividualPick?.price || 0
-            : [...selectedProteinPicks.values(), ...selectedSidePicks.values()].reduce((sum, p) => sum + p.price, 0)
-
-        function renderRow(item: CatalogItem, isPicked: (variantLabel: string) => boolean, onPick: (variantLabel: string, price: number) => void, disabledWhole: boolean) {
-          const soldOut = item.stockOnHand === 0
-          const sizes = itemSizes(item)
-          return (
-            <div key={item.id} className={`rounded-2xl border-2 px-5 py-4 ${(soldOut || disabledWhole) ? 'opacity-45 border-[#B9A88F]' : 'border-[#B9A88F]'}`}>
-              <p className="font-bold text-lg text-[#4B2B1D] mb-2.5">{item.name}{soldOut ? ' (Sold out)' : ''}</p>
-              <div className="flex gap-2.5 flex-wrap">
-                {sizes.map((size) => {
-                  const picked = isPicked(size.label)
-                  return (
-                    <button
-                      key={size.label || 'default'}
-                      disabled={soldOut || disabledWhole}
-                      onClick={() => onPick(size.label, size.price)}
-                      className={`flex-1 min-w-[130px] rounded-xl border-2 px-4 py-3.5 text-base font-bold ${picked ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}
-                    >
-                      {size.label ? `${size.label} ${money(size.price)}` : money(size.price)}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        }
-
-        return (
-          <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={closePlateBuilder}>
-            <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-5 sm:p-8 w-[94vw] max-w-[1200px] max-h-[90vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
-              <p className="font-extrabold text-2xl mb-1">{plateBuilderMode === 'full' ? 'Full Plate' : plateBuilderMode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
-              <p className="text-sm font-semibold text-[#9A7E6F] mb-5">
-                {plateBuilderMode === 'full' ? 'Pick 1 protein and exactly 3 sides' : plateBuilderMode === 'custom' ? 'Pick anything you want, any amount' : 'Pick one item'}
-              </p>
-
-              {plateBuilderMode === 'individual' ? (
-                <>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">Proteins</p>
-                  <div className="grid gap-3 mb-5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-                    {plateProteins.map((item) =>
-                      renderRow(
-                        item,
-                        (label) => selectedIndividualPick?.id === item.id && selectedIndividualPick?.variantLabel === label,
-                        (variantLabel, price) => setSelectedIndividualPick({ id: item.id, variantLabel, price }),
-                        false
-                      )
-                    )}
-                  </div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">Sides</p>
-                  <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-                    {plateSides.map((item) =>
-                      renderRow(
-                        item,
-                        (label) => selectedIndividualPick?.id === item.id && selectedIndividualPick?.variantLabel === label,
-                        (variantLabel, price) => setSelectedIndividualPick({ id: item.id, variantLabel, price }),
-                        false
-                      )
-                    )}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">
-                    {plateBuilderMode === 'full' ? 'Choice of protein' : `Proteins (${selectedProteinPicks.size} picked, optional)`}
-                  </p>
-                  <div className="grid gap-3 mb-5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-                    {plateProteins.map((item) =>
-                      renderRow(
-                        item,
-                        (label) => selectedProteinPicks.get(item.id)?.variantLabel === label,
-                        (variantLabel, price) => pickProtein(item.id, variantLabel, price),
-                        false
-                      )
-                    )}
-                  </div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#9A7E6F] mb-2.5">
-                    {plateBuilderMode === 'full' ? `Sides (${selectedSidePicks.size}/3)` : `Sides (${selectedSidePicks.size} picked)`}
-                  </p>
-                  <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-                    {plateSides.map((item) => {
-                      const atFullLimit = plateBuilderMode === 'full' && selectedSidePicks.size >= 3 && !selectedSidePicks.has(item.id)
-                      return renderRow(
-                        item,
-                        (label) => selectedSidePicks.get(item.id)?.variantLabel === label,
-                        (variantLabel, price) => pickSide(item.id, variantLabel, price),
-                        atFullLimit
-                      )
-                    })}
-                  </div>
-                </>
-              )}
-
-              <div className="flex items-center justify-between mt-6 mb-2 text-lg font-bold text-[#4B2B1D]">
-                <span>Total</span><span>{money(total)}</span>
-              </div>
-              <button
-                onClick={() => confirmPlateBuilder(plateProteins, plateSides)}
-                disabled={!valid}
-                className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] text-white font-bold text-xl py-4 mt-2"
-              >
-                Add to order
-              </button>
-              <button onClick={closePlateBuilder} className="w-full text-center text-[#9A7E6F] text-base font-semibold mt-3 py-2">Cancel</button>
-            </div>
-          </div>
-        )
-      })()}
     </div>
   )
 }
