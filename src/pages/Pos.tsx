@@ -24,7 +24,12 @@ type CatalogItem = {
   // null = untracked, sells without limit. See
   // migrations/create_counter_product_stock.sql.
   stockOnHand: number | null
+  // Build-your-own counter plates: 'protein' | 'side' | null (unrelated
+  // item). See migrations/add_plate_role_to_counter_products.sql.
+  plateRole: 'protein' | 'side' | null
 }
+
+type PlateBuilderMode = 'full' | 'custom' | 'individual'
 
 type StockRow = { id: number; name: string; section: CatalogItem['section']; quantityOnHand: number | null }
 
@@ -87,6 +92,10 @@ export default function PosPage() {
   const [addonModalItem, setAddonModalItem] = useState<CatalogItem | null>(null)
   const [selectedAddonIds, setSelectedAddonIds] = useState<Set<number>>(new Set())
   const [selectedIncludedChoice, setSelectedIncludedChoice] = useState<string | null>(null)
+  const [plateBuilderMode, setPlateBuilderMode] = useState<PlateBuilderMode | null>(null)
+  const [selectedProteinId, setSelectedProteinId] = useState<number | null>(null)
+  const [selectedSideIds, setSelectedSideIds] = useState<Set<number>>(new Set())
+  const [selectedIndividualId, setSelectedIndividualId] = useState<number | null>(null)
   const [cart, setCart] = useState<CartLine[]>([])
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
@@ -177,6 +186,44 @@ export default function PosPage() {
       if (next.has(id)) next.delete(id); else next.add(id)
       return next
     })
+  }
+
+  function toggleSide(id: number) {
+    setSelectedSideIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
+
+  function closePlateBuilder() {
+    setPlateBuilderMode(null)
+    setSelectedProteinId(null)
+    setSelectedSideIds(new Set())
+    setSelectedIndividualId(null)
+  }
+
+  // Each picked protein/side becomes its own cart line (own tax, own real
+  // counter_product_id for revenue tracking) -- same reasoning as add-ons --
+  // rather than one bundled line, since there's no separate "plate" price,
+  // just the sum of real priced parts (see plate_role migration).
+  function confirmPlateBuilder(proteins: CatalogItem[], sides: CatalogItem[]) {
+    const categoryLabel = plateBuilderMode === 'full' ? 'Full Plate' : plateBuilderMode === 'custom' ? 'Custom Plate' : 'Individual Item'
+    if (plateBuilderMode === 'individual') {
+      const item = [...proteins, ...sides].find((i) => i.id === selectedIndividualId)
+      if (!item) return
+      addToCart(item.name, categoryLabel, item.flatPrice || 0, item.recipeId, item.id)
+    } else {
+      const protein = proteins.find((i) => i.id === selectedProteinId)
+      if (!protein) return
+      addToCart(protein.name, categoryLabel, protein.flatPrice || 0, protein.recipeId, protein.id)
+      for (const side of sides) {
+        if (selectedSideIds.has(side.id)) {
+          addToCart(side.name, categoryLabel, side.flatPrice || 0, side.recipeId, side.id)
+        }
+      }
+    }
+    closePlateBuilder()
   }
 
   function changeQty(id: string, delta: number) {
@@ -289,6 +336,9 @@ export default function PosPage() {
 
   const sectionItems = items.filter((i) => i.section === activeSection)
   const visibleHotCase = sectionItems.filter((i) => i.daypart === 'all' || i.daypart === activeDaypart)
+  const plateProteins = visibleHotCase.filter((i) => i.plateRole === 'protein')
+  const plateSides = visibleHotCase.filter((i) => i.plateRole === 'side')
+  const wholeDishHotCase = visibleHotCase.filter((i) => !i.plateRole)
 
   return (
     <div className="h-screen flex flex-col bg-[#FBF7F0] text-[#4B2B1D]">
@@ -340,9 +390,26 @@ export default function PosPage() {
             {view === 'inventory' ? (
               <InventoryView rows={stockRows} loading={stockLoading} onSave={saveStock} />
             ) : activeSection === 'hot_case' ? (
+              <>
+                {(plateProteins.length > 0 || plateSides.length > 0) && (
+                  <div className="flex gap-3 mb-5">
+                    {(['full', 'custom', 'individual'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        onClick={() => setPlateBuilderMode(mode)}
+                        className="rounded-2xl border-2 border-[#2E527F] bg-white px-5 py-4 text-left flex-1 max-w-[220px]"
+                      >
+                        <p className="font-extrabold text-[#2E527F]">{mode === 'full' ? 'Full Plate' : mode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
+                        <p className="text-xs font-semibold text-[#9A7E6F] mt-1">
+                          {mode === 'full' ? '1 protein + 3 sides' : mode === 'custom' ? '1 protein + any sides' : 'One item alone'}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
               <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
-                {visibleHotCase.length === 0 && <p className="text-sm italic text-[#9A7E6F]">No {activeDaypart} items on the Hot Case right now.</p>}
-                {visibleHotCase.map((item) => {
+                {wholeDishHotCase.length === 0 && plateProteins.length === 0 && plateSides.length === 0 && <p className="text-sm italic text-[#9A7E6F]">No {activeDaypart} items on the Hot Case right now.</p>}
+                {wholeDishHotCase.map((item) => {
                   const soldOut = item.stockOnHand === 0
                   if (item.pricingMode === 'flat') {
                     return (
@@ -398,6 +465,7 @@ export default function PosPage() {
                   )
                 })}
               </div>
+              </>
             ) : (
               Array.from(new Set(sectionItems.map((i) => i.productType).filter((c): c is string => !!c))).sort().map((cat) => {
                 const catItems = sectionItems.filter((i) => i.productType === cat)
@@ -605,6 +673,101 @@ export default function PosPage() {
           </div>
         </div>
       )}
+
+      {plateBuilderMode && (() => {
+        const sideCountValid = plateBuilderMode === 'full' ? selectedSideIds.size === 3 : plateBuilderMode === 'custom' ? selectedSideIds.size >= 1 : true
+        const valid = plateBuilderMode === 'individual' ? selectedIndividualId != null : selectedProteinId != null && sideCountValid
+        const total =
+          plateBuilderMode === 'individual'
+            ? [...plateProteins, ...plateSides].find((i) => i.id === selectedIndividualId)?.flatPrice || 0
+            : (plateProteins.find((i) => i.id === selectedProteinId)?.flatPrice || 0) +
+              plateSides.filter((s) => selectedSideIds.has(s.id)).reduce((sum, s) => sum + (s.flatPrice || 0), 0)
+        return (
+          <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-10" onClick={closePlateBuilder}>
+            <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[360px] max-w-[460px] max-h-[85vh] overflow-y-auto border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
+              <p className="font-extrabold text-xl mb-1">{plateBuilderMode === 'full' ? 'Full Plate' : plateBuilderMode === 'custom' ? 'Custom Plate' : 'Individual Item'}</p>
+              <p className="text-xs font-semibold text-[#9A7E6F] mb-5">
+                {plateBuilderMode === 'full' ? 'Pick 1 protein and exactly 3 sides' : plateBuilderMode === 'custom' ? 'Pick 1 protein and at least 1 side' : 'Pick one item'}
+              </p>
+
+              {plateBuilderMode === 'individual' ? (
+                <>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Proteins</p>
+                  <div className="flex flex-col gap-2 mb-4">
+                    {plateProteins.map((item) => {
+                      const soldOut = item.stockOnHand === 0
+                      const selected = selectedIndividualId === item.id
+                      return (
+                        <button key={item.id} disabled={soldOut} onClick={() => setSelectedIndividualId(item.id)}
+                          className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${soldOut ? 'opacity-45' : ''} ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}>
+                          <span>{item.name}{soldOut ? ' (Sold out)' : ''}</span><span>{money(item.flatPrice || 0)}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Sides</p>
+                  <div className="flex flex-col gap-2">
+                    {plateSides.map((item) => {
+                      const soldOut = item.stockOnHand === 0
+                      const selected = selectedIndividualId === item.id
+                      return (
+                        <button key={item.id} disabled={soldOut} onClick={() => setSelectedIndividualId(item.id)}
+                          className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${soldOut ? 'opacity-45' : ''} ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}>
+                          <span>{item.name}{soldOut ? ' (Sold out)' : ''}</span><span>{money(item.flatPrice || 0)}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">Choice of protein</p>
+                  <div className="flex flex-col gap-2 mb-4">
+                    {plateProteins.map((item) => {
+                      const soldOut = item.stockOnHand === 0
+                      const selected = selectedProteinId === item.id
+                      return (
+                        <button key={item.id} disabled={soldOut} onClick={() => setSelectedProteinId(item.id)}
+                          className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${soldOut ? 'opacity-45' : ''} ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}>
+                          <span>{item.name}{soldOut ? ' (Sold out)' : ''}</span><span>{money(item.flatPrice || 0)}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#9A7E6F] mb-2">
+                    {plateBuilderMode === 'full' ? `Sides (${selectedSideIds.size}/3)` : `Sides (${selectedSideIds.size} picked)`}
+                  </p>
+                  <div className="flex flex-col gap-2">
+                    {plateSides.map((item) => {
+                      const soldOut = item.stockOnHand === 0
+                      const selected = selectedSideIds.has(item.id)
+                      const atFullLimit = plateBuilderMode === 'full' && selectedSideIds.size >= 3 && !selected
+                      return (
+                        <button key={item.id} disabled={soldOut || atFullLimit} onClick={() => toggleSide(item.id)}
+                          className={`flex items-center justify-between rounded-xl border-2 px-4 py-2.5 font-semibold text-sm ${(soldOut || atFullLimit) ? 'opacity-45' : ''} ${selected ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#4B2B1D]'}`}>
+                          <span>{item.name}{soldOut ? ' (Sold out)' : ''}</span><span>{money(item.flatPrice || 0)}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+
+              <div className="flex items-center justify-between mt-5 mb-1 text-sm font-bold text-[#4B2B1D]">
+                <span>Total</span><span>{money(total)}</span>
+              </div>
+              <button
+                onClick={() => confirmPlateBuilder(plateProteins, plateSides)}
+                disabled={!valid}
+                className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] text-white font-bold text-base py-3 mt-3"
+              >
+                Add to order
+              </button>
+              <button onClick={closePlateBuilder} className="w-full text-center text-[#9A7E6F] text-sm font-semibold mt-2.5">Cancel</button>
+            </div>
+          </div>
+        )
+      })()}
 
       {chargeState !== 'idle' && chargeState !== 'error' && (
         <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center">
