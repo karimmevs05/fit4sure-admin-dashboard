@@ -1918,54 +1918,72 @@ function FinancialsPage() {
                         <span key={m.method} className="capitalize text-[#755B4C]">{m.method}: {m.count} (${m.total.toLocaleString('en-US', { maximumFractionDigits: 2 })})</span>
                       ))}
                     </div>
-                    <div className="rounded-lg border border-[#2E527F] divide-y divide-[#2E527F]">
-                      <div className="flex items-center gap-3 px-3 py-2 bg-[rgba(251,247,240,0.9)] text-xs font-bold text-[#4B2B1D]">
-                        <span className="w-16">Ticket</span>
-                        <span className="flex-1">Customer</span>
-                        <span className="w-28">Date</span>
-                        <span className="w-20">Method</span>
-                        <span className="w-24 text-right">Total</span>
-                      </div>
-                      {posSalesData.sales.map((sale) => {
-                        const key = sale.ticketId ?? `${sale.createdAt}-${sale.items[0]?.name}`
-                        const expanded = expandedTickets.has(key)
-                        return (
-                          <div key={key}>
-                            <button
-                              onClick={() => setExpandedTickets((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next })}
-                              className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-[rgba(251,247,240,0.9)] text-left"
-                            >
-                              {expanded ? <ChevronUp className="h-3.5 w-3.5 text-[#2E527F] flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 text-[#2E527F] flex-shrink-0" />}
-                              <span className="w-12 font-bold text-[#4B2B1D]">{sale.ticketNumber != null ? `#${sale.ticketNumber}` : '—'}</span>
-                              <span className="flex-1 font-semibold text-[#4B2B1D] truncate">{sale.customerName || 'Walk-in'}</span>
-                              <span className="w-28 text-xs text-[#755B4C]">{new Date(sale.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-                              <span className="w-20 text-xs capitalize text-[#755B4C]">{sale.paymentMethod || '—'}</span>
-                              <span className="w-24 text-right font-bold text-[#4B2B1D]">${sale.total.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
-                            </button>
-                            {expanded && (
-                              <div className="bg-[rgba(251,247,240,0.9)] px-3 py-2 pl-12">
-                                <table className="w-full text-xs">
-                                  <tbody>
-                                    {sale.items.map((item, idx) => (
-                                      <tr key={idx} className="border-b border-[#F0EAE0] last:border-0">
-                                        <td className="py-1.5 pr-3 text-[#4B2B1D]">{item.name}</td>
-                                        <td className="py-1.5 pr-3 text-[#755B4C]">{item.category || '—'}</td>
-                                        <td className="py-1.5 pr-3 text-right text-[#755B4C]">x{item.quantity}</td>
-                                        <td className="py-1.5 text-right font-bold text-[#4B2B1D]">${item.price.toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
-                                      </tr>
-                                    ))}
-                                    <tr>
-                                      <td colSpan={3} className="py-1.5 pr-3 text-right text-[#755B4C]">Tax</td>
-                                      <td className="py-1.5 text-right font-bold text-[#4B2B1D]">${(sale.taxCents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
-                                    </tr>
-                                  </tbody>
-                                </table>
-                              </div>
-                            )}
+                    {(() => {
+                      // Ticket numbers reset every day (see createPosTicket),
+                      // so "#2" on one day and "#2" on another are two
+                      // different real sales -- grouping by calendar date
+                      // avoids them appearing as confusing look-alike rows
+                      // next to each other in one flat list.
+                      const dayMap = new Map<string, PosSale[]>()
+                      for (const sale of posSalesData.sales) {
+                        const dayKey = new Date(sale.createdAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+                        if (!dayMap.has(dayKey)) dayMap.set(dayKey, [])
+                        dayMap.get(dayKey)!.push(sale)
+                      }
+                      return Array.from(dayMap.entries()).map(([dayKey, daySales]) => (
+                        <div key={dayKey} className="mb-4 last:mb-0">
+                          <h4 className="text-xs font-extrabold uppercase tracking-wide text-[#2E527F] mb-1.5">{dayKey}</h4>
+                          <div className="rounded-lg border border-[#2E527F] divide-y divide-[#2E527F]">
+                            <div className="flex items-center gap-3 px-3 py-2 bg-[rgba(251,247,240,0.9)] text-xs font-bold text-[#4B2B1D]">
+                              <span className="w-16">Ticket</span>
+                              <span className="flex-1">Customer</span>
+                              <span className="w-28">Time</span>
+                              <span className="w-20">Method</span>
+                              <span className="w-24 text-right">Total</span>
+                            </div>
+                            {daySales.map((sale) => {
+                              const key = sale.ticketId ?? `${sale.createdAt}-${sale.items[0]?.name}`
+                              const expanded = expandedTickets.has(key)
+                              return (
+                                <div key={key}>
+                                  <button
+                                    onClick={() => setExpandedTickets((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next })}
+                                    className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-[rgba(251,247,240,0.9)] text-left"
+                                  >
+                                    {expanded ? <ChevronUp className="h-3.5 w-3.5 text-[#2E527F] flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 text-[#2E527F] flex-shrink-0" />}
+                                    <span className="w-12 font-bold text-[#4B2B1D]">{sale.ticketNumber != null ? `#${sale.ticketNumber}` : '—'}</span>
+                                    <span className="flex-1 font-semibold text-[#4B2B1D] truncate">{sale.customerName || 'Walk-in'}</span>
+                                    <span className="w-28 text-xs text-[#755B4C]">{new Date(sale.createdAt).toLocaleString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>
+                                    <span className="w-20 text-xs capitalize text-[#755B4C]">{sale.paymentMethod || '—'}</span>
+                                    <span className="w-24 text-right font-bold text-[#4B2B1D]">${sale.total.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
+                                  </button>
+                                  {expanded && (
+                                    <div className="bg-[rgba(251,247,240,0.9)] px-3 py-2 pl-12">
+                                      <table className="w-full text-xs">
+                                        <tbody>
+                                          {sale.items.map((item, idx) => (
+                                            <tr key={idx} className="border-b border-[#F0EAE0] last:border-0">
+                                              <td className="py-1.5 pr-3 text-[#4B2B1D]">{item.name}</td>
+                                              <td className="py-1.5 pr-3 text-[#755B4C]">{item.category || '—'}</td>
+                                              <td className="py-1.5 pr-3 text-right text-[#755B4C]">x{item.quantity}</td>
+                                              <td className="py-1.5 text-right font-bold text-[#4B2B1D]">${item.price.toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
+                                            </tr>
+                                          ))}
+                                          <tr>
+                                            <td colSpan={3} className="py-1.5 pr-3 text-right text-[#755B4C]">Tax</td>
+                                            <td className="py-1.5 text-right font-bold text-[#4B2B1D]">${(sale.taxCents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
+                                          </tr>
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  )}
+                                </div>
+                              )
+                            })}
                           </div>
-                        )
-                      })}
-                    </div>
+                        </div>
+                      ))
+                    })()}
                   </>
                 )}
               </div>
