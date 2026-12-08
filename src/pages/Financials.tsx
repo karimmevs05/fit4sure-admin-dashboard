@@ -186,6 +186,8 @@ interface PosSale {
   createdAt: string
   paymentMethod: string | null
   paymentStatus: string
+  // Real on-reader tip, kept separate from `total` -- it's gratuity, not revenue.
+  tipCents: number
   subtotal: number
   taxCents: number
   total: number
@@ -1973,6 +1975,12 @@ function FinancialsPage() {
                                             <td colSpan={3} className="py-1.5 pr-3 text-right text-[#755B4C]">Tax</td>
                                             <td className="py-1.5 text-right font-bold text-[#4B2B1D]">${(sale.taxCents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
                                           </tr>
+                                          {sale.tipCents > 0 && (
+                                            <tr>
+                                              <td colSpan={3} className="py-1.5 pr-3 text-right text-[#2F7A4D] font-semibold">Tip (not revenue)</td>
+                                              <td className="py-1.5 text-right font-bold text-[#2F7A4D]">${(sale.tipCents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
+                                            </tr>
+                                          )}
                                         </tbody>
                                       </table>
                                     </div>

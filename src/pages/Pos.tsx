@@ -342,7 +342,13 @@ export default function PosPage() {
 
       setChargeState('collecting')
       setChargeMessage('Insert, tap, or swipe on the reader')
-      const collectResult = await terminalRef.current!.collectPaymentMethod(clientSecret)
+      // Tip is calculated on the food subtotal, not sales tax -- the
+      // reader's own tipping screen (15/18/20%, set up on the Fit4sure @BP
+      // Gas location's Terminal Configuration) adds whatever the customer
+      // picks on top of the PaymentIntent's amount automatically.
+      const collectResult = await terminalRef.current!.collectPaymentMethod(clientSecret, {
+        config_override: { tipping: { eligible_amount: subtotalCents }, update_payment_intent: true },
+      })
       if ('error' in collectResult) throw new Error(collectResult.error.message)
 
       setChargeState('processing')
@@ -350,8 +356,9 @@ export default function PosPage() {
       const processResult = await terminalRef.current!.processPayment(collectResult.paymentIntent)
       if ('error' in processResult) throw new Error(processResult.error.message)
 
+      const tipCents = (processResult.paymentIntent as any).amount_details?.tip?.amount || 0
       setChargeState('approved')
-      setChargeMessage(`${money(total)} approved`)
+      setChargeMessage(tipCents > 0 ? `${money(total)} + ${money(tipCents / 100)} tip approved` : `${money(total)} approved`)
       setTimeout(() => {
         setCart([])
         setCustomerName('')
