@@ -353,7 +353,8 @@ export default function CustomerOrderPage() {
     const justAdded = justAddedId === item.id
     return (
       <div key={item.id} className={`rounded-xl border-2 px-3.5 py-3 transition-colors ${justAdded ? 'border-[#3E7A4C] bg-[#DCEFE0]' : 'border-[#365988]'} ${soldOut ? 'opacity-45' : ''}`}>
-        <p style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`font-bold text-[20px] tracking-wide mb-2 ${justAdded ? 'text-[#3E7A4C]' : 'text-[#0c3f69]'}`}>{item.name}{soldOut ? ' (Sold out)' : ''}</p>
+        <p style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`font-bold text-[20px] tracking-wide ${item.tagline ? 'mb-0.5' : 'mb-2'} ${justAdded ? 'text-[#3E7A4C]' : 'text-[#0c3f69]'}`}>{item.name}{soldOut ? ' (Sold out)' : ''}</p>
+        {item.tagline && <p className="text-xs font-medium text-[#6B5842] mb-2">{item.tagline}</p>}
         <div className="flex gap-2 flex-wrap">
           {sizes.map((size) => (
             <button
