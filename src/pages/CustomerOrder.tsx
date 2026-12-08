@@ -302,16 +302,20 @@ export default function CustomerOrderPage() {
             <div className="mx-4 mt-3 px-3.5 py-2.5 bg-[#F7E8E6] text-[#B3443C] text-xs font-semibold rounded-xl text-center">Checkout was cancelled — your cart is still here, feel free to try again.</div>
           )}
 
-          <div className="px-4 pt-4 flex gap-2 overflow-x-auto">
-            {SECTIONS.map((s) => (
-              <button
-                key={s.key}
-                onClick={() => { setActiveSection(s.key); setExpandedId(null) }}
-                className={`font-semibold text-sm px-4 py-2.5 rounded-full whitespace-nowrap border-[1.5px] ${activeSection === s.key ? 'bg-[#3D5A78] border-[#3D5A78] text-white' : 'bg-[#FBF5EA] border-[#DDC9A8] text-[#6B5842]'}`}
-              >
-                {s.label}
-              </button>
-            ))}
+          <div className="px-4 pt-4 flex gap-1.5">
+            {SECTIONS.map((s) => {
+              const [first, ...rest] = s.label.split(' — ')
+              return (
+                <button
+                  key={s.key}
+                  onClick={() => { setActiveSection(s.key); setExpandedId(null) }}
+                  className={`flex-1 font-semibold text-xs leading-tight px-2 py-2.5 rounded-2xl text-center border-[1.5px] ${activeSection === s.key ? 'bg-[#3D5A78] border-[#3D5A78] text-white' : 'bg-[#FBF5EA] border-[#DDC9A8] text-[#6B5842]'}`}
+                >
+                  <span className="block">{first}</span>
+                  {rest.length > 0 && <span className="block">{rest.join(' — ')}</span>}
+                </button>
+              )
+            })}
           </div>
           {activeSection === 'hot_case' && (
             <div className="px-4 pt-2 flex gap-2">
