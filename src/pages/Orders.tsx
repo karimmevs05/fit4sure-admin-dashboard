@@ -1806,7 +1806,7 @@ function AddOrderModal({
           {/* Header -- same layout as the client ordering page's header */}
           <div className="flex flex-shrink-0 items-center justify-between rounded-b-2xl bg-[#FBF5EA] border-b border-[#DDC9A8] px-4 py-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <img src="/order/logo.png" alt="" className="h-8 w-8 object-contain flex-shrink-0" />
+              <img src="/weekly-menu/logo.png" alt="" className="h-8 w-8 object-contain flex-shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm font-bold text-[#3B2A1E] leading-tight">This Week's Menu</p>
                 <p className="text-[10px] text-[#2E527F] leading-tight">Building this order as staff, same menu the client sees</p>

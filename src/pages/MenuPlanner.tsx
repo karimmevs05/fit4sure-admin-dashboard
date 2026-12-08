@@ -118,7 +118,7 @@ export default function MenuPlannerPage() {
   // -- scopes Portions & Pricing's recipe selector to what's really being
   // sold this week instead of every recipe ever created. Sides/carbs/
   // sauces are excluded: the customer ordering page only ever format-
-  // prices the top-level "protein row" recipe (public/order/index.html's
+  // prices the top-level "protein row" recipe (public/weekly-menu/index.html's
   // own `proteins = recipes.filter(r => !SIDE_CATEGORIES.includes(...) &&
   // r.category !== SAUCE_CATEGORY)`) -- a side's own format price is never
   // actually charged, it's always either a free or flat-extra add-on, so
@@ -862,7 +862,7 @@ export default function MenuPlannerPage() {
           </div>
           <div className="flex items-center gap-2">
             <a
-              href="https://fit4sure-admin-dashboard.pages.dev/order/"
+              href="https://fit4sure-admin-dashboard.pages.dev/weekly-menu/"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E527F] px-3 text-xs font-bold text-[#2E527F] hover:bg-[#EAF0F7] transition"

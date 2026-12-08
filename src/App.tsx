@@ -18,6 +18,7 @@ import SettingsPage from './pages/Settings.tsx'
 import TestPage from './pages/Test.tsx'
 import MobileTeamPage from './pages/MobileTeam.tsx'
 import PosPage from './pages/Pos.tsx'
+import CustomerOrderPage from './pages/CustomerOrder.tsx'
 import { Navigation } from './components/Navigation'
 import { KitchenConverter } from './components/KitchenConverter'
 
@@ -32,10 +33,11 @@ function App() {
   const isSOPPage = location.pathname.startsWith('/operational-optimization/sop/')
   const isMobilePage = location.pathname === '/mobile'
   const isPosPage = location.pathname === '/pos'
+  const isOrderPage = location.pathname === '/order'
   const [converterCollapsed, setConverterCollapsed] = React.useState(
     () => localStorage.getItem('kitchenConverterCollapsed') === 'true'
   )
-  const showChrome = token && !isLoginPage && !isSOPPage && !isMobilePage && !isPosPage
+  const showChrome = token && !isLoginPage && !isSOPPage && !isMobilePage && !isPosPage && !isOrderPage
   const contentMarginLeft = showChrome ? 256 + (converterCollapsed ? 0 : 288) : 0
 
   return (
@@ -47,6 +49,7 @@ function App() {
           <Route path="/test" element={<TestPage />} />
           <Route path="/mobile" element={<MobileTeamPage />} />
           <Route path="/pos" element={token ? <PosPage /> : <Navigate to="/login" />} />
+          <Route path="/order" element={<CustomerOrderPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={token ? <Navigate to="/dashboard" /> : <Navigate to="/login" />} />
           <Route path="/operational-optimization" element={token ? <OperationsHubPage /> : <Navigate to="/login" />} />
