@@ -110,6 +110,10 @@ export default function PosPage() {
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card')
+  // How much cash the customer physically handed over, for a cash sale --
+  // used only to compute change due at the register; the amount actually
+  // recorded/charged is still `total` (this never touches the backend).
+  const [cashReceived, setCashReceived] = useState('')
   const [chargeState, setChargeState] = useState<ChargeState>('idle')
   const [chargeMessage, setChargeMessage] = useState('')
   const [ticketNumber, setTicketNumber] = useState<number | null>(null)
@@ -288,6 +292,11 @@ export default function PosPage() {
   const totalCents = subtotalCents + taxCents
   const total = totalCents / 100
 
+  // Cash tendered by the customer, parsed defensively -- blank or garbage
+  // input reads as 0 rather than NaN, so change-due math never breaks.
+  const cashReceivedCents = Math.round((parseFloat(cashReceived) || 0) * 100)
+  const changeDueCents = cashReceivedCents - totalCents
+
   // Pairs with the first available reader on first use, then reuses the
   // same Terminal instance/reader for later charges in this session.
   async function ensureReaderConnected(): Promise<Reader> {
@@ -332,6 +341,7 @@ export default function PosPage() {
         setTimeout(() => {
           setCart([])
           setDiscountPct(0)
+          setCashReceived('')
           setCustomerName('')
           setCustomerPhone('')
           setChargeState('idle')
@@ -375,6 +385,7 @@ export default function PosPage() {
       setTimeout(() => {
         setCart([])
         setDiscountPct(0)
+        setCashReceived('')
         setCustomerName('')
         setCustomerPhone('')
         setChargeState('idle')
@@ -644,15 +655,37 @@ export default function PosPage() {
                 </button>
               ))}
             </div>
+            {paymentMethod === 'cash' && (
+              <div className="mb-3.5">
+                <input
+                  value={cashReceived}
+                  onChange={(e) => setCashReceived(e.target.value)}
+                  disabled={chargeState !== 'idle' && chargeState !== 'error'}
+                  placeholder="Cash received from customer"
+                  inputMode="decimal"
+                  className="w-full rounded-xl border border-[#B9A88F] bg-white px-4 py-3 text-base font-semibold text-[#4B2B1D] disabled:opacity-60"
+                />
+                {cashReceivedCents > 0 && (
+                  <div className={`flex justify-between items-baseline mt-2 px-1 ${changeDueCents < 0 ? 'text-[#D62F3D]' : 'text-[#2F7A4D]'}`}>
+                    <span className="font-bold text-base">{changeDueCents < 0 ? 'Still owed' : 'Change due'}</span>
+                    <span className="font-black text-2xl tabular-nums">{money(Math.abs(changeDueCents) / 100)}</span>
+                  </div>
+                )}
+              </div>
+            )}
             <button
               onClick={charge}
-              disabled={cart.length === 0 || (chargeState !== 'idle' && chargeState !== 'error')}
+              disabled={cart.length === 0 || (chargeState !== 'idle' && chargeState !== 'error') || (paymentMethod === 'cash' && changeDueCents < 0)}
               className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] disabled:text-[#F7F1E6] text-white font-bold text-xl py-5"
             >
-              {cart.length === 0 ? 'Add items to charge' : paymentMethod === 'cash' ? `Record ${money(total)} cash` : `Charge ${money(total)}`}
+              {cart.length === 0
+                ? 'Add items to charge'
+                : paymentMethod === 'cash'
+                  ? (changeDueCents < 0 ? 'Not enough cash entered' : `Record ${money(total)} cash`)
+                  : `Charge ${money(total)}`}
             </button>
             {chargeState === 'error' && <p className="text-[#D62F3D] text-sm font-semibold mt-2.5">{chargeMessage}</p>}
-            <button onClick={() => { setCart([]); setDiscountPct(0) }} className="w-full text-[#9A7E6F] text-sm font-semibold mt-3 py-2">Clear sale</button>
+            <button onClick={() => { setCart([]); setDiscountPct(0); setCashReceived('') }} className="w-full text-[#9A7E6F] text-sm font-semibold mt-3 py-2">Clear sale</button>
           </div>
         </div>
       </div>
