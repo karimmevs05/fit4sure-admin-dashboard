@@ -322,8 +322,8 @@ export default function CustomerOrderPage() {
     const soldOut = item.stockOnHand === 0
     const sizes = itemSizes(item)
     return (
-      <div key={item.id} className={`rounded-xl border-2 border-[#365988] px-3.5 py-3 ${(soldOut || disabledWhole) ? 'opacity-45' : ''}`}>
-        <p style={{ fontFamily: "'Bebas Neue', sans-serif" }} className="font-bold text-[20px] tracking-wide text-[#0c3f69] mb-2">{item.name}{soldOut ? ' (Sold out)' : ''}</p>
+      <div key={item.id} className={`rounded-xl border-2 border-[#365988] px-3 py-2 ${(soldOut || disabledWhole) ? 'opacity-45' : ''}`}>
+        <p style={{ fontFamily: "'Bebas Neue', sans-serif" }} className="font-bold text-[16px] tracking-wide text-[#0c3f69] mb-1.5">{item.name}{soldOut ? ' (Sold out)' : ''}</p>
         <div className="flex gap-2 flex-wrap">
           {sizes.map((size) => {
             const picked = isPicked(size.label)
@@ -352,8 +352,8 @@ export default function CustomerOrderPage() {
     const sizes = itemSizes(item)
     const justAdded = justAddedId === item.id
     return (
-      <div key={item.id} className={`rounded-xl border-2 px-3.5 py-3 transition-colors ${justAdded ? 'border-[#3E7A4C] bg-[#DCEFE0]' : 'border-[#365988]'} ${soldOut ? 'opacity-45' : ''}`}>
-        <p style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`font-bold text-[20px] tracking-wide ${item.tagline ? 'mb-0.5' : 'mb-2'} ${justAdded ? 'text-[#3E7A4C]' : 'text-[#0c3f69]'}`}>{item.name}{soldOut ? ' (Sold out)' : ''}</p>
+      <div key={item.id} className={`rounded-xl border-2 px-3 py-2 transition-colors ${justAdded ? 'border-[#3E7A4C] bg-[#DCEFE0]' : 'border-[#365988]'} ${soldOut ? 'opacity-45' : ''}`}>
+        <p style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`font-bold text-[16px] tracking-wide ${item.tagline ? 'mb-0.5' : 'mb-1.5'} ${justAdded ? 'text-[#3E7A4C]' : 'text-[#0c3f69]'}`}>{item.name}{soldOut ? ' (Sold out)' : ''}</p>
         {item.tagline && <p className="text-xs font-medium text-[#6B5842] mb-2">{item.tagline}</p>}
         <div className="flex gap-2 flex-wrap">
           {sizes.map((size) => (
@@ -391,7 +391,7 @@ export default function CustomerOrderPage() {
   return (
     <div className="min-h-screen" style={{ background: '#fd8a01', fontFamily: "'DM Sans', sans-serif" }}>
       <div className="max-w-[420px] mx-auto min-h-screen relative" style={{ background: '#EFE3D0' }}>
-        <div className="pb-[180px]">
+        <div className="pb-[150px]">
           {/* Header, matching the weekly-menu page's identity */}
           <div className="px-5 pt-1.5 pb-2.5 rounded-b-[18px]" style={{ background: '#FBF5EA' }}>
             <div className="flex items-center justify-between mb-1.5">
@@ -413,8 +413,8 @@ export default function CustomerOrderPage() {
           )}
 
           {/* Your info card -- sits above the Food/Drinks/Cart tabs, matching the Canva reference's layout */}
-          <div className="mx-4 mt-3 bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-[18px] p-4">
-            <p className="font-semibold text-[20px] uppercase tracking-wide text-[#3e5a77] mb-2.5">Your Info</p>
+          <div className="mx-4 mt-3 bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-[18px] p-3">
+            <p className="font-semibold text-base uppercase tracking-wide text-[#3e5a77] mb-2">Your Info</p>
             <div className="mb-2.5">
               <label className="block text-[15px] text-[#3d2c22] font-semibold uppercase tracking-wide mb-1">Name</label>
               <input
@@ -422,7 +422,7 @@ export default function CustomerOrderPage() {
                 onChange={(e) => setCustomerName(e.target.value)}
                 disabled={placeOrderState === 'placing'}
                 placeholder="Full name"
-                className="w-full rounded-[10px] border-[1.5px] border-[#365988] bg-[#c5daec] px-3 py-2.5 text-[20px] font-medium text-[#3e5a77] disabled:opacity-60"
+                className="w-full rounded-[10px] border-[1.5px] border-[#365988] bg-[#c5daec] px-3 py-2 text-base font-medium text-[#3e5a77] disabled:opacity-60"
               />
             </div>
             <div>
@@ -432,12 +432,12 @@ export default function CustomerOrderPage() {
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 disabled={placeOrderState === 'placing'}
                 placeholder="(813) 555-0123"
-                className="w-full rounded-[10px] border-[1.5px] border-[#365988] bg-[#c5daec] px-3 py-2.5 text-[20px] font-medium text-[#3e5a77] disabled:opacity-60"
+                className="w-full rounded-[10px] border-[1.5px] border-[#365988] bg-[#c5daec] px-3 py-2 text-base font-medium text-[#3e5a77] disabled:opacity-60"
               />
             </div>
           </div>
 
-          <div className="px-4 pt-4 flex gap-1.5">
+          <div className="px-4 pt-3 flex gap-1.5">
             {([
               { key: 'food' as const, label: 'Food' },
               { key: 'drinks' as const, label: 'Drinks' },
@@ -446,7 +446,7 @@ export default function CustomerOrderPage() {
               <button
                 key={t.key}
                 onClick={() => setActiveTab(t.key)}
-                className={`flex-1 font-semibold text-[18px] px-2 py-2.5 rounded-full text-center border-[1.5px] border-[#365988] active:scale-[0.97] transition-transform ${activeTab === t.key ? 'bg-[#3f5978] text-white' : 'bg-[#FBF5EA] text-[#3e5a77]'}`}
+                className={`flex-1 font-semibold text-[15px] px-2 py-2 rounded-full text-center border-[1.5px] border-[#365988] active:scale-[0.97] transition-transform ${activeTab === t.key ? 'bg-[#3f5978] text-white' : 'bg-[#FBF5EA] text-[#3e5a77]'}`}
               >
                 {t.label}
               </button>
@@ -459,7 +459,7 @@ export default function CustomerOrderPage() {
                 <button
                   key={dp}
                   onClick={() => setActiveDaypart(dp)}
-                  className={`flex-1 text-[18px] font-semibold py-2.5 rounded-full border-[1.5px] border-[#365988] active:scale-[0.97] transition-transform ${activeDaypart === dp ? 'bg-[#3f5978] text-white' : 'text-[#3e5a77]'}`}
+                  className={`flex-1 text-[15px] font-semibold py-2 rounded-full border-[1.5px] border-[#365988] active:scale-[0.97] transition-transform ${activeDaypart === dp ? 'bg-[#3f5978] text-white' : 'text-[#3e5a77]'}`}
                 >
                   {dp === 'breakfast' ? 'Breakfast' : 'Lunch'}
                 </button>
@@ -467,21 +467,21 @@ export default function CustomerOrderPage() {
             </div>
           )}
 
-          <div className="px-4 pt-4">
+          <div className="px-4 pt-3">
             {activeTab === 'food' && (
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-2">
                 {(plateProteins.length > 0 || plateSides.length > 0) && (
                   <div>
                     <button
                       onClick={() => (buildPlateOpen ? closePlateBuilder() : (setBuildPlateOpen(true), setPlateBuilderMode('full'), resetPlateBuilderPicks()))}
-                      className={`w-full rounded-full border-2 border-[#365988] px-5 py-4 text-center active:scale-[0.97] transition-transform ${buildPlateOpen ? 'bg-[#3f5978]' : 'bg-[#c5daec]'}`}
+                      className={`w-full rounded-full border-2 border-[#365988] px-4 py-2.5 text-center active:scale-[0.97] transition-transform ${buildPlateOpen ? 'bg-[#3f5978]' : 'bg-[#c5daec]'}`}
                     >
-                      <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`block font-extrabold uppercase tracking-wide text-[22px] leading-tight ${buildPlateOpen ? 'text-white' : 'text-[#0c3f69]'}`}>Build Your Own Plate</span>
+                      <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`block font-extrabold uppercase tracking-wide text-[18px] leading-tight ${buildPlateOpen ? 'text-white' : 'text-[#0c3f69]'}`}>Build Your Own Plate</span>
                       <span className={`block font-bold text-sm mt-0.5 ${buildPlateOpen ? 'text-white' : 'text-[#0c3f69]'}`}>From {money(buildPlateFromPrice)}</span>
                     </button>
 
                     {buildPlateOpen && (
-                      <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3.5">
+                      <div className="mt-2 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3">
                         <div className="flex gap-1.5 mb-3.5">
                           {(['full', 'custom', 'individual'] as const).map((mode) => (
                             <button
@@ -573,14 +573,14 @@ export default function CustomerOrderPage() {
                   <div>
                     <button
                       onClick={() => setSidesSnacksOpen((o) => !o)}
-                      className={`w-full rounded-full border-2 border-[#365988] px-5 py-4 text-center active:scale-[0.97] transition-transform ${sidesSnacksOpen ? 'bg-[#3f5978]' : 'bg-[#c5daec]'}`}
+                      className={`w-full rounded-full border-2 border-[#365988] px-4 py-2.5 text-center active:scale-[0.97] transition-transform ${sidesSnacksOpen ? 'bg-[#3f5978]' : 'bg-[#c5daec]'}`}
                     >
-                      <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`block font-extrabold uppercase tracking-wide text-[22px] leading-tight ${sidesSnacksOpen ? 'text-white' : 'text-[#0c3f69]'}`}>Sides & Snacks</span>
+                      <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`block font-extrabold uppercase tracking-wide text-[18px] leading-tight ${sidesSnacksOpen ? 'text-white' : 'text-[#0c3f69]'}`}>Sides & Snacks</span>
                       <span className={`block font-bold text-sm mt-0.5 ${sidesSnacksOpen ? 'text-white' : 'text-[#0c3f69]'}`}>From {money(sidesSnacksFromPrice)}</span>
                     </button>
 
                     {sidesSnacksOpen && (
-                      <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3.5">
+                      <div className="mt-2 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3">
                         <p className="text-xs font-semibold text-[#6B5842] mb-3">Tap a size to add it to your order.</p>
                         <div className="flex flex-col gap-2">
                           {sidesAndSnacksItems.map((item) => renderDirectAddRow(item))}
@@ -626,9 +626,9 @@ export default function CustomerOrderPage() {
                             setExpandedId(expandedId === item.id ? null : item.id)
                           }
                         }}
-                        className={`w-full rounded-full border-2 px-5 py-4 text-center transition-colors active:scale-[0.97] ${justAddedId === item.id ? 'bg-[#DCEFE0] border-[#3E7A4C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'bg-[#3f5978] border-[#365988]' : 'bg-[#c5daec] border-[#365988]'} ${soldOut ? 'opacity-50' : ''}`}
+                        className={`w-full rounded-full border-2 px-4 py-2.5 text-center transition-colors active:scale-[0.97] ${justAddedId === item.id ? 'bg-[#DCEFE0] border-[#3E7A4C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'bg-[#3f5978] border-[#365988]' : 'bg-[#c5daec] border-[#365988]'} ${soldOut ? 'opacity-50' : ''}`}
                       >
-                        <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`block font-extrabold uppercase tracking-wide text-[22px] leading-tight ${justAddedId === item.id ? 'text-[#3E7A4C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'text-white' : 'text-[#0c3f69]'}`}>{item.name}</span>
+                        <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className={`block font-extrabold uppercase tracking-wide text-[18px] leading-tight ${justAddedId === item.id ? 'text-[#3E7A4C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'text-white' : 'text-[#0c3f69]'}`}>{item.name}</span>
                         <span className={`block font-bold text-sm mt-0.5 ${justAddedId === item.id ? 'text-[#3E7A4C]' : soldOut ? 'text-[#B3443C]' : (isFormatOpen || isVariantOpen || isFlatOpen) ? 'text-white' : 'text-[#0c3f69]'}`}>{justAddedId === item.id ? 'Added ✓' : priceLabel}</span>
                         {item.tagline && (
                           <span className={`block text-xs font-medium mt-0.5 ${(isFormatOpen || isVariantOpen || isFlatOpen) && justAddedId !== item.id ? 'text-white/80' : 'text-[#6B5842]'}`}>{item.tagline}</span>
@@ -636,7 +636,7 @@ export default function CustomerOrderPage() {
                       </button>
 
                       {isFormatOpen && (
-                        <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3.5">
+                        <div className="mt-2 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3">
                           <div className="grid grid-cols-3 gap-1.5">
                             {Object.entries(item.formatPrices || {}).map(([cat, price]) => (
                               <button
@@ -653,7 +653,7 @@ export default function CustomerOrderPage() {
                       )}
 
                       {isVariantOpen && (
-                        <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3.5">
+                        <div className="mt-2 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3">
                           <div className="flex flex-col gap-2">
                             {(item.variantPrices || []).map((v) => (
                               <button
@@ -670,7 +670,7 @@ export default function CustomerOrderPage() {
                       )}
 
                       {isFlatOpen && (
-                        <div className="mt-2.5 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3.5">
+                        <div className="mt-2 bg-[#FBF5EA] border-[1.5px] border-[#365988] rounded-2xl p-3">
                           {item.includedChoice && (
                             <div className="mb-3">
                               <p className="text-[11px] font-bold uppercase tracking-wide text-[#3d2c22] mb-2">
@@ -746,7 +746,7 @@ export default function CustomerOrderPage() {
                     <button onClick={() => setActiveTab('food')} className="rounded-full border-2 border-[#365988] bg-[#c5daec] text-[#0c3f69] font-semibold text-sm px-5 py-2.5">Browse Food</button>
                   </div>
                 ) : cart.map((l) => (
-                  <div key={l.id} className="bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3">
+                  <div key={l.id} className="bg-[#FBF5EA] border-[1.5px] border-[#DDC9A8] rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-medium text-[15px] text-[#3B2A1E] truncate">{l.name}</p>
                       <div className="flex items-center gap-2.5 mt-1.5">
@@ -769,13 +769,13 @@ export default function CustomerOrderPage() {
           style={{ boxShadow: '0 -6px 20px rgba(59,42,30,0.10)', paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}
         >
           <div className="w-full flex items-center justify-between mb-2">
-            <span className="text-[20px] font-semibold uppercase tracking-wide text-[#3e5a77]">{cartItemCount} item{cartItemCount === 1 ? '' : 's'}</span>
-            <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className="font-semibold text-[28px] tracking-wide text-[#0c3f69]">{money(total)}</span>
+            <span className="text-base font-semibold uppercase tracking-wide text-[#3e5a77]">{cartItemCount} item{cartItemCount === 1 ? '' : 's'}</span>
+            <span style={{ fontFamily: "'Bebas Neue', sans-serif" }} className="font-semibold text-[22px] tracking-wide text-[#0c3f69]">{money(total)}</span>
           </div>
           <button
             onClick={placeOrder}
             disabled={cart.length === 0 || !customerName.trim() || placeOrderState === 'placing'}
-            style={{ fontFamily: "'Bebas Neue', sans-serif" }} className="w-full py-3 rounded-full border-none bg-[#fd8a01] disabled:bg-[#9C8C77] text-white text-[22px] font-bold uppercase tracking-wide active:scale-[0.98] transition-transform"
+            style={{ fontFamily: "'Bebas Neue', sans-serif" }} className="w-full py-2.5 rounded-full border-none bg-[#fd8a01] disabled:bg-[#9C8C77] text-white text-[18px] font-bold uppercase tracking-wide active:scale-[0.98] transition-transform"
           >
             {placeOrderState === 'placing' ? 'Starting checkout…' : cart.length === 0 ? 'Add items to order' : !customerName.trim() ? 'Enter your name to continue' : `Pay ${money(total)} & submit order`}
           </button>
