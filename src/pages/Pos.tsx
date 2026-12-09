@@ -101,6 +101,12 @@ export default function PosPage() {
   const [selectedSidePicks, setSelectedSidePicks] = useState<Map<number, { variantLabel: string; price: number }>>(new Map())
   const [selectedIndividualPick, setSelectedIndividualPick] = useState<{ id: number; variantLabel: string; price: number } | null>(null)
   const [cart, setCart] = useState<CartLine[]>([])
+  // Manager/staff discount toggle -- applied by scaling each real line's
+  // price down before tax, not as a synthetic "Discount" line item, since
+  // every order line goes through findOrCreateMenu (orderingService.js)
+  // and a fake discount line would create a stray "menu" row. This keeps
+  // per-item pricing in `orders` reflecting what was actually charged.
+  const [discountPct, setDiscountPct] = useState(0)
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card')
@@ -271,8 +277,14 @@ export default function PosPage() {
     })
   }
 
-  const subtotalCents = cart.reduce((sum, l) => sum + lineSubtotalCents(l.price, l.qty), 0)
-  const taxCents = cart.reduce((sum, l) => sum + lineTaxCents(l.price, l.qty), 0)
+  const originalSubtotalCents = cart.reduce((sum, l) => sum + lineSubtotalCents(l.price, l.qty), 0)
+  // Each line's price scaled down by the discount, rounded to the cent --
+  // the same lines (with this price) get sent to the charge/cash-sale
+  // routes, so the displayed total always matches what's actually charged.
+  const discountedLines = cart.map((l) => ({ ...l, price: Math.round(l.price * (1 - discountPct / 100) * 100) / 100 }))
+  const subtotalCents = discountedLines.reduce((sum, l) => sum + lineSubtotalCents(l.price, l.qty), 0)
+  const discountCents = originalSubtotalCents - subtotalCents
+  const taxCents = discountedLines.reduce((sum, l) => sum + lineTaxCents(l.price, l.qty), 0)
   const totalCents = subtotalCents + taxCents
   const total = totalCents / 100
 
@@ -306,7 +318,7 @@ export default function PosPage() {
 
   async function charge() {
     if (cart.length === 0) return
-    const items = cart.map((l) => ({ mealName: l.name, category: l.category, quantity: l.qty, price: l.price, recipeId: l.recipeId, counterProductId: l.counterProductId, addonId: l.addonId }))
+    const items = discountedLines.map((l) => ({ mealName: l.name, category: l.category, quantity: l.qty, price: l.price, recipeId: l.recipeId, counterProductId: l.counterProductId, addonId: l.addonId }))
     const customerInfo = { customerName: customerName.trim() || undefined, customerPhone: customerPhone.trim() || undefined }
 
     if (paymentMethod === 'cash') {
@@ -319,6 +331,7 @@ export default function PosPage() {
         setChargeMessage(`${money(total)} cash received`)
         setTimeout(() => {
           setCart([])
+          setDiscountPct(0)
           setCustomerName('')
           setCustomerPhone('')
           setChargeState('idle')
@@ -361,6 +374,7 @@ export default function PosPage() {
       setChargeMessage(tipCents > 0 ? `${money(total)} + ${money(tipCents / 100)} tip approved` : `${money(total)} approved`)
       setTimeout(() => {
         setCart([])
+        setDiscountPct(0)
         setCustomerName('')
         setCustomerPhone('')
         setChargeState('idle')
@@ -593,10 +607,23 @@ export default function PosPage() {
                 className="w-36 flex-shrink-0 rounded-xl border border-[#B9A88F] bg-white px-4 py-3 text-base font-semibold text-[#4B2B1D] disabled:opacity-60"
               />
             </div>
+            <button
+              onClick={() => setDiscountPct((p) => (p === 10 ? 0 : 10))}
+              disabled={chargeState !== 'idle' && chargeState !== 'error'}
+              className={`w-full rounded-xl py-2.5 text-sm font-bold border-2 mb-3 disabled:opacity-60 ${discountPct === 10 ? 'bg-[#2E527F] border-[#2E527F] text-white' : 'border-[#B9A88F] text-[#6B4E3D]'}`}
+            >
+              {discountPct === 10 ? '10% off applied — tap to remove' : 'Apply 10% off'}
+            </button>
             <div className="flex justify-between text-base font-semibold text-[#6B4E3D] mb-1">
               <span>Subtotal</span>
-              <span className="tabular-nums">{money(subtotalCents / 100)}</span>
+              <span className="tabular-nums">{money(originalSubtotalCents / 100)}</span>
             </div>
+            {discountPct > 0 && (
+              <div className="flex justify-between text-base font-semibold text-[#2E527F] mb-1">
+                <span>Discount ({discountPct}%)</span>
+                <span className="tabular-nums">−{money(discountCents / 100)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-base font-semibold text-[#6B4E3D] mb-3">
               <span>Tax (7%)</span>
               <span className="tabular-nums">{money(taxCents / 100)}</span>
@@ -625,7 +652,7 @@ export default function PosPage() {
               {cart.length === 0 ? 'Add items to charge' : paymentMethod === 'cash' ? `Record ${money(total)} cash` : `Charge ${money(total)}`}
             </button>
             {chargeState === 'error' && <p className="text-[#D62F3D] text-sm font-semibold mt-2.5">{chargeMessage}</p>}
-            <button onClick={() => setCart([])} className="w-full text-[#9A7E6F] text-sm font-semibold mt-3 py-2">Clear sale</button>
+            <button onClick={() => { setCart([]); setDiscountPct(0) }} className="w-full text-[#9A7E6F] text-sm font-semibold mt-3 py-2">Clear sale</button>
           </div>
         </div>
       </div>
