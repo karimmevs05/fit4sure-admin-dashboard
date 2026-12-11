@@ -297,6 +297,20 @@ export default function PosPage() {
   const cashReceivedCents = Math.round((parseFloat(cashReceived) || 0) * 100)
   const changeDueCents = cashReceivedCents - totalCents
 
+  // adminTerminal.js rejects both /charge and /cash-sale outright when the
+  // total is zero (e.g. a cart of only $0 items) -- catch it here so the
+  // button is just disabled instead of a 400 after the fact.
+  const totalIsZero = totalCents <= 0
+
+  // adminTerminal.js's /charge (card only, not /cash-sale) packs the cart
+  // into the PaymentIntent's metadata and 400s past Stripe's 500-char
+  // metadata-value limit -- mirror that exact shape here so a big cart is
+  // caught before pairing the reader, not after.
+  const cardMetadataLength = JSON.stringify(
+    discountedLines.map((l) => ({ n: l.name, c: l.category, q: l.qty, p: l.price, r: l.recipeId || null, i: l.counterProductId || null, a: l.addonId || null }))
+  ).length
+  const cardCartTooLarge = paymentMethod === 'card' && cardMetadataLength > 490
+
   // Pairs with the first available reader on first use, then reuses the
   // same Terminal instance/reader for later charges in this session.
   async function ensureReaderConnected(): Promise<Reader> {
@@ -675,15 +689,22 @@ export default function PosPage() {
             )}
             <button
               onClick={charge}
-              disabled={cart.length === 0 || (chargeState !== 'idle' && chargeState !== 'error') || (paymentMethod === 'cash' && changeDueCents < 0)}
+              disabled={cart.length === 0 || (chargeState !== 'idle' && chargeState !== 'error') || (paymentMethod === 'cash' && changeDueCents < 0) || totalIsZero || cardCartTooLarge}
               className="w-full rounded-2xl bg-[#CE711B] disabled:bg-[#B9A88F] disabled:text-[#F7F1E6] text-white font-bold text-xl py-5"
             >
               {cart.length === 0
                 ? 'Add items to charge'
-                : paymentMethod === 'cash'
-                  ? (changeDueCents < 0 ? 'Not enough cash entered' : `Record ${money(total)} cash`)
-                  : `Charge ${money(total)}`}
+                : totalIsZero
+                  ? 'Cart total is $0'
+                  : cardCartTooLarge
+                    ? 'Too many items for one card sale'
+                    : paymentMethod === 'cash'
+                      ? (changeDueCents < 0 ? 'Not enough cash entered' : `Record ${money(total)} cash`)
+                      : `Charge ${money(total)}`}
             </button>
+            {cardCartTooLarge && (
+              <p className="text-[#D62F3D] text-sm font-semibold mt-2.5">This cart is too large for one card sale (Stripe's receipt limit) -- switch to Cash, or split it into two sales.</p>
+            )}
             {chargeState === 'error' && <p className="text-[#D62F3D] text-sm font-semibold mt-2.5">{chargeMessage}</p>}
             <button onClick={() => { setCart([]); setDiscountPct(0); setCashReceived('') }} className="w-full text-[#9A7E6F] text-sm font-semibold mt-3 py-2">Clear sale</button>
           </div>
