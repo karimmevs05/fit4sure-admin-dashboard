@@ -183,7 +183,7 @@ export default function PosPage() {
     if (!addonModalItem) return
     if (addonModalItem.includedChoice && !selectedIncludedChoice) return
     const baseName = selectedIncludedChoice ? `${addonModalItem.name} (${selectedIncludedChoice})` : addonModalItem.name
-    addToCart(baseName, addonModalItem.productType || '', addonModalItem.flatPrice || 0, addonModalItem.recipeId, addonModalItem.id)
+    addToCart(baseName, addonModalItem.productType || 'Hot Case', addonModalItem.flatPrice || 0, addonModalItem.recipeId, addonModalItem.id)
     for (const addon of addons) {
       if (selectedAddonIds.has(addon.id)) {
         addToCart(addon.name, 'Add-on', addon.price, null, null, addon.id)
@@ -486,7 +486,7 @@ export default function PosPage() {
                       <button
                         key={item.id}
                         disabled={soldOut}
-                        onClick={() => (addons.length > 0 || item.includedChoice) ? setAddonModalItem(item) : addToCart(item.name, item.productType || '', item.flatPrice || 0, item.recipeId, item.id)}
+                        onClick={() => (addons.length > 0 || item.includedChoice) ? setAddonModalItem(item) : addToCart(item.name, item.productType || 'Hot Case', item.flatPrice || 0, item.recipeId, item.id)}
                         className={`bg-white border rounded-2xl p-5 flex flex-col gap-3 text-left ${soldOut ? 'border-[#E4C9A1] opacity-45' : 'border-[#E4C9A1]'}`}
                       >
                         <p className="font-bold text-lg leading-tight text-[#4B2B1D]">{item.name}</p>
@@ -699,7 +699,7 @@ export default function PosPage() {
                 <button
                   key={v.label}
                   onClick={() => {
-                    addToCart(`${variantModalItem.name} (${v.label})`, variantModalItem.productType || '', v.price, variantModalItem.recipeId, variantModalItem.id)
+                    addToCart(`${variantModalItem.name} (${v.label})`, variantModalItem.productType || 'Hot Case', v.price, variantModalItem.recipeId, variantModalItem.id)
                     setVariantModalItem(null)
                   }}
                   className="flex items-center justify-between rounded-2xl border-2 border-[#2E527F] px-6 py-4 text-[#2E527F] font-bold text-lg"
