@@ -393,7 +393,7 @@ export default function PosPage() {
     } catch (err: any) {
       console.error('Error charging reader:', err)
       setChargeState('error')
-      setChargeMessage(err.message || 'Charge failed')
+      setChargeMessage(err.response?.data?.error || err.message || 'Charge failed')
     }
   }
 
