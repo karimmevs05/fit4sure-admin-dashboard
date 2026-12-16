@@ -1800,6 +1800,49 @@ function FinancialsPage() {
 
               <div className="rounded-2xl border border-[#2E527F] bg-[rgba(251,247,240,0.9)] p-6">
                 <div className="mb-3">
+                  <h3 className="text-base font-extrabold text-[#4B2B1D]">Daily revenue — {monthLong(selectedMonth)}</h3>
+                  <p className="text-xs text-[#2E527F]">Every day this month with at least one order, one row per day, straight from the real ledger</p>
+                </div>
+                {revenueData.transactions.length === 0 ? (
+                  <p className="text-sm text-[#2E527F]">No orders this month.</p>
+                ) : (
+                  (() => {
+                    // revenueData.transactions already arrives newest-first
+                    // (see adminFinancials.js's /transactions, ORDER BY
+                    // created_at DESC) -- a plain Map preserves that
+                    // insertion order, so these day groups come out newest
+                    // day first for free, same trick the POS sales day
+                    // grouping below already relies on.
+                    const dayMap = new Map<string, { total: number; count: number }>()
+                    for (const t of revenueData.transactions) {
+                      const dayKey = new Date(t.created_at).toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric' })
+                      if (!dayMap.has(dayKey)) dayMap.set(dayKey, { total: 0, count: 0 })
+                      const entry = dayMap.get(dayKey)!
+                      entry.total += t.total_price
+                      entry.count += 1
+                    }
+                    return (
+                      <div className="rounded-lg border border-[#2E527F] divide-y divide-[#2E527F]">
+                        <div className="flex items-center gap-3 px-3 py-2 bg-[rgba(251,247,240,0.9)] text-xs font-bold text-[#4B2B1D]">
+                          <span className="flex-1">Date</span>
+                          <span className="w-28 text-right">Orders</span>
+                          <span className="w-32 text-right">Revenue</span>
+                        </div>
+                        {Array.from(dayMap.entries()).map(([dayKey, info]) => (
+                          <div key={dayKey} className="flex items-center gap-3 px-3 py-2.5">
+                            <span className="flex-1 font-semibold text-[#4B2B1D]">{dayKey}</span>
+                            <span className="w-28 text-right text-xs text-[#755B4C]">{info.count} order{info.count === 1 ? '' : 's'}</span>
+                            <span className="w-32 text-right font-bold text-[#4B2B1D]">${info.total.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  })()
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-[#2E527F] bg-[rgba(251,247,240,0.9)] p-6">
+                <div className="mb-3">
                   <h3 className="text-base font-extrabold text-[#4B2B1D]">Transactions by client — {monthLong(selectedMonth)}</h3>
                   <p className="text-xs text-[#2E527F]">Every order this month, grouped by client, straight from the real ledger</p>
                 </div>
