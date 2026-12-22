@@ -77,6 +77,75 @@ function lineTaxCents(price: number, qty: number) {
 type ChargeState = 'idle' | 'pairing' | 'collecting' | 'processing' | 'approved' | 'error'
 type PaymentMethod = 'card' | 'cash'
 
+// Snapshot of a completed sale, independent of `cart` (which gets cleared a
+// few seconds after charge success) -- so "Print receipt" keeps working for
+// as long as staff want, not just inside that window.
+type ReceiptData = {
+  ticketNumber: number
+  items: { name: string; qty: number; price: number }[]
+  subtotalCents: number
+  discountCents: number
+  taxCents: number
+  tipCents: number
+  totalCents: number
+  paymentMethod: PaymentMethod
+  customerName: string
+}
+
+function escapeXml(s: string) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+// Right-pads a label/value pair to a 32-char thermal-paper line (TM-m30III's
+// default font at normal width), wrapping the label to its own line first if
+// together they'd overflow -- mirrors how a real ESC/POS receipt is laid out.
+function receiptLine(label: string, value: string) {
+  const width = 32
+  if (label.length + value.length + 1 > width) {
+    return `${label}\n${' '.repeat(Math.max(0, width - value.length))}${value}`
+  }
+  return `${label}${' '.repeat(width - label.length - value.length)}${value}`
+}
+
+// Builds the ePOS-Print XML SOAP body Epson's TM printers expect at
+// /cgi-bin/epos/service.cgi -- see Epson's "ePOS-Print XML User's Manual".
+function buildReceiptXml(r: ReceiptData) {
+  const lines: string[] = []
+  lines.push('<text align="center" width="2" height="2">FIT FOR SURE\n</text>')
+  lines.push('<text align="center" width="1" height="1">Counter Receipt\n</text>')
+  lines.push(`<text align="left">Order #${r.ticketNumber}\n</text>`)
+  lines.push(`<text align="left">${escapeXml(new Date().toLocaleString())}\n</text>`)
+  if (r.customerName.trim()) lines.push(`<text align="left">${escapeXml(r.customerName.trim())}\n</text>`)
+  lines.push('<text align="left">--------------------------------\n</text>')
+  for (const item of r.items) {
+    const label = item.qty > 1 ? `${item.qty}x ${item.name}` : item.name
+    lines.push(`<text align="left">${escapeXml(receiptLine(label, money(item.price * item.qty)))}\n</text>`)
+  }
+  lines.push('<text align="left">--------------------------------\n</text>')
+  lines.push(`<text align="left">${escapeXml(receiptLine('Subtotal', money(r.subtotalCents / 100)))}\n</text>`)
+  if (r.discountCents > 0) {
+    lines.push(`<text align="left">${escapeXml(receiptLine('Discount', `-${money(r.discountCents / 100)}`))}\n</text>`)
+  }
+  lines.push(`<text align="left">${escapeXml(receiptLine('Tax', money(r.taxCents / 100)))}\n</text>`)
+  if (r.tipCents > 0) {
+    lines.push(`<text align="left">${escapeXml(receiptLine('Tip', money(r.tipCents / 100)))}\n</text>`)
+  }
+  lines.push(`<text align="left" width="2" height="2">${escapeXml(receiptLine('TOTAL', money((r.totalCents + r.tipCents) / 100)))}\n</text>`)
+  lines.push(`<text align="center" width="1" height="1">${r.paymentMethod === 'card' ? 'Paid by card' : 'Paid with cash'}\n</text>`)
+  lines.push('<feed line="2"/>')
+  lines.push('<text align="center">Thank you!\n</text>')
+  lines.push('<feed line="3"/>')
+  lines.push('<cut type="feed"/>')
+
+  return (
+    '<?xml version="1.0" encoding="utf-8"?>' +
+    '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>' +
+    '<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print">' +
+    lines.join('') +
+    '</epos-print></s:Body></s:Envelope>'
+  )
+}
+
 export default function PosPage() {
   const [items, setItems] = useState<CatalogItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -118,8 +187,57 @@ export default function PosPage() {
   const [chargeMessage, setChargeMessage] = useState('')
   const [ticketNumber, setTicketNumber] = useState<number | null>(null)
 
+  // The Epson TM-m30III lives on this iPad's storefront Wi-Fi (not
+  // Bluetooth -- Safari can't drive the printer's Bluetooth at all).
+  // Persisted per-device since each terminal points at its own printer.
+  const [printerIp, setPrinterIp] = useState(() => localStorage.getItem('posPrinterIp') || '')
+  const [showPrinterSettings, setShowPrinterSettings] = useState(false)
+  const [printerIpDraft, setPrinterIpDraft] = useState(printerIp)
+  const [printState, setPrintState] = useState<'idle' | 'printing' | 'done' | 'error'>('idle')
+  const [printMessage, setPrintMessage] = useState('')
+  const [lastReceipt, setLastReceipt] = useState<ReceiptData | null>(null)
+
   const terminalRef = useRef<Terminal | null>(null)
   const readerRef = useRef<Reader | null>(null)
+
+  function savePrinterIp() {
+    const ip = printerIpDraft.trim()
+    setPrinterIp(ip)
+    localStorage.setItem('posPrinterIp', ip)
+    setShowPrinterSettings(false)
+  }
+
+  // POSTs ePOS-Print XML straight to the printer over the local network
+  // (Epson's documented path for browser-based printing). Must be HTTPS --
+  // this dashboard is served over HTTPS, and Safari blocks a plain-HTTP
+  // request from an HTTPS page as mixed content. The printer needs an SSL
+  // certificate installed (via its WebConfig page) and this iPad needs to
+  // trust it, or the fetch below will fail with a TLS error, not a 400.
+  async function printReceipt() {
+    if (!lastReceipt) return
+    if (!printerIp) {
+      setShowPrinterSettings(true)
+      return
+    }
+    setPrintState('printing')
+    setPrintMessage('Sending to printer…')
+    try {
+      const res = await fetch(`https://${printerIp}/cgi-bin/epos/service.cgi?devid=local_printer&timeout=10000`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/xml; charset=utf-8' },
+        body: buildReceiptXml(lastReceipt),
+      })
+      const text = await res.text()
+      if (!/success="true"/.test(text)) throw new Error('Printer rejected the job')
+      setPrintState('done')
+      setPrintMessage('Printed')
+      setTimeout(() => setPrintState('idle'), 2500)
+    } catch (err) {
+      console.error('Error printing receipt:', err)
+      setPrintState('error')
+      setPrintMessage("Couldn't reach the printer — check its IP, that it's on Wi-Fi, and that this iPad trusts its certificate.")
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -352,6 +470,17 @@ export default function PosPage() {
         setTicketNumber(res.data.data.ticketNumber)
         setChargeState('approved')
         setChargeMessage(`${money(total)} cash received`)
+        setLastReceipt({
+          ticketNumber: res.data.data.ticketNumber,
+          items: discountedLines.map((l) => ({ name: l.name, qty: l.qty, price: l.price })),
+          subtotalCents,
+          discountCents,
+          taxCents,
+          tipCents: 0,
+          totalCents,
+          paymentMethod: 'cash',
+          customerName,
+        })
         setTimeout(() => {
           setCart([])
           setDiscountPct(0)
@@ -396,6 +525,17 @@ export default function PosPage() {
       const tipCents = (processResult.paymentIntent as any).amount_details?.tip?.amount || 0
       setChargeState('approved')
       setChargeMessage(tipCents > 0 ? `${money(total)} + ${money(tipCents / 100)} tip approved` : `${money(total)} approved`)
+      setLastReceipt({
+        ticketNumber: newTicketNumber,
+        items: discountedLines.map((l) => ({ name: l.name, qty: l.qty, price: l.price })),
+        subtotalCents,
+        discountCents,
+        taxCents,
+        tipCents,
+        totalCents,
+        paymentMethod: 'card',
+        customerName,
+      })
       setTimeout(() => {
         setCart([])
         setDiscountPct(0)
@@ -428,12 +568,34 @@ export default function PosPage() {
     <div className="h-screen flex flex-col bg-[#FBF7F0] text-[#4B2B1D]">
       <div className="flex items-center justify-between px-6 py-2 flex-shrink-0 border-b" style={{ background: 'rgba(233, 223, 208, 0.9)', borderColor: '#2E527F' }}>
         <img src="/preview/new-logo.png" alt="Fit For Sure" className="h-12 w-auto" />
-        <span className={`text-xs font-bold px-3 py-1.5 rounded-full ${chargeState === 'idle' ? 'text-[#6B4E3D] bg-[#F7F1E6]' : 'text-white bg-[#2E527F]'}`}>
-          {chargeState === 'idle'
-            ? paymentMethod === 'card' ? 'Reader: tap Charge to pair' : 'Cash sale selected'
-            : chargeMessage}
-        </span>
+        <div className="flex items-center gap-2.5">
+          {lastReceipt && (
+            <button
+              onClick={printReceipt}
+              disabled={printState === 'printing'}
+              className="text-xs font-bold px-3 py-1.5 rounded-full border-2 border-[#2E527F] text-[#2E527F] disabled:opacity-50"
+            >
+              {printState === 'printing' ? 'Printing…' : printState === 'done' ? 'Printed ✓' : `Print receipt #${lastReceipt.ticketNumber}`}
+            </button>
+          )}
+          <button
+            onClick={() => { setPrinterIpDraft(printerIp); setShowPrinterSettings(true) }}
+            className="text-xs font-bold px-3 py-1.5 rounded-full text-[#6B4E3D] bg-[#F7F1E6]"
+          >
+            {printerIp ? `Printer: ${printerIp}` : 'Set up printer'}
+          </button>
+          <span className={`text-xs font-bold px-3 py-1.5 rounded-full ${chargeState === 'idle' ? 'text-[#6B4E3D] bg-[#F7F1E6]' : 'text-white bg-[#2E527F]'}`}>
+            {chargeState === 'idle'
+              ? paymentMethod === 'card' ? 'Reader: tap Charge to pair' : 'Cash sale selected'
+              : chargeMessage}
+          </span>
+        </div>
       </div>
+      {printState === 'error' && (
+        <div className="px-6 py-2 flex-shrink-0 bg-[#FCEAEA] border-b border-[#D62F3D]">
+          <p className="text-sm font-semibold text-[#D62F3D]">{printMessage}</p>
+        </div>
+      )}
 
       <div className="flex flex-1 min-h-0">
         <div className="flex-1 flex flex-col bg-[#FFF8EF] text-[#4B2B1D] min-w-0">
@@ -924,6 +1086,25 @@ export default function PosPage() {
           </div>
         )
       })()}
+
+      {showPrinterSettings && (
+        <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center z-20" onClick={() => setShowPrinterSettings(false)}>
+          <div className="bg-[#FFF8EF] text-[#4B2B1D] rounded-3xl p-8 min-w-[380px] max-w-[480px] border border-[#E4C9A1]" onClick={(e) => e.stopPropagation()}>
+            <p className="font-extrabold text-xl mb-2">Receipt printer</p>
+            <p className="text-sm font-semibold text-[#9A7E6F] mb-5">
+              The TM-m30III's IP address on this storefront's Wi-Fi, from its WebConfig status sheet. Must be reachable over HTTPS.
+            </p>
+            <input
+              value={printerIpDraft}
+              onChange={(e) => setPrinterIpDraft(e.target.value)}
+              placeholder="e.g. 192.168.1.50"
+              className="w-full rounded-xl border border-[#B9A88F] bg-white px-4 py-3 text-base font-semibold text-[#4B2B1D] mb-5"
+            />
+            <button onClick={savePrinterIp} className="w-full rounded-2xl bg-[#CE711B] text-white font-bold text-lg py-4">Save</button>
+            <button onClick={() => setShowPrinterSettings(false)} className="w-full text-center text-[#9A7E6F] text-base font-semibold mt-3 py-2">Cancel</button>
+          </div>
+        </div>
+      )}
 
       {chargeState !== 'idle' && chargeState !== 'error' && (
         <div className="fixed inset-0 bg-[#4B2B1D]/60 flex items-center justify-center">
